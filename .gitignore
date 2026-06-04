@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
+uploads/
+ml_service/model_weights/
+training/Funsd/dataset/
+training/results/
+__MACOSX/
+.DS_Store
+*.log

@@ -1,0 +1,9 @@
+torch
+torchvision
+transformers
+datasets
+evaluate
+seqeval
+Pillow
+tqdm
+accelerate>=1.1.0

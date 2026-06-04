@@ -1,0 +1,749 @@
+INTELLIGENT INVOICE / DOCUMENT PROCESSING SYSTEM
+PRODUCT REQUIREMENT DOCUMENT (PRD)
+
+Version: 1.0
+Date: 2026-05-30
+Status: Draft for implementation
+Technology constraint: JavaScript only for application code and frameworks. No TypeScript.
+
+--------------------------------------------------------------------
+1. PRODUCT SUMMARY
+--------------------------------------------------------------------
+
+1.1 Problem Statement
+Organizations spend a significant amount of time manually reading invoices, purchase orders, receipts, and other business documents, then typing important fields into ERP, accounting, and workflow systems. This creates delays, errors, and operational cost. The goal of this product is to automate the conversion of messy, unstructured documents into structured, validated, machine-readable data with a production-style pipeline.
+
+1.2 Product Vision
+Build an end-to-end document intelligence system that:
+- accepts uploaded PDFs/images/scanned documents,
+- extracts text and layout information,
+- identifies important fields such as invoice number, vendor, dates, line items, tax, and total,
+- validates the extracted values,
+- flags low-confidence or suspicious records,
+- stores outputs in a database,
+- exposes REST APIs for integration,
+- presents results in a clean, professional UI.
+
+1.3 Product Principles
+- Real-world document handling over demo-style toy samples.
+- ML/DL is the core value, not an afterthought.
+- Human review support for low-confidence extractions.
+- Production thinking: logging, validation, testing, scalability, deployment.
+- Clean, human-made UI with no flashy or “vibecoded” appearance.
+
+1.4 Target Outcome
+The final system should feel like a small enterprise product, not a college demo. It should be possible to:
+- upload a document,
+- run OCR and extraction,
+- review predicted fields,
+- correct mistakes,
+- export structured results,
+- integrate the service into another app through an API.
+
+--------------------------------------------------------------------
+2. GOALS, NON-GOALS, AND SUCCESS CRITERIA
+--------------------------------------------------------------------
+
+2.1 Goals
+- Extract structured invoice/document fields accurately from real documents.
+- Handle noisy scans, skew, OCR errors, and varied layouts.
+- Provide confidence scores and anomaly detection.
+- Support a human review workflow.
+- Provide an API-first backend and a polished frontend.
+- Demonstrate an industry-grade ML pipeline in JavaScript ecosystem.
+
+2.2 Non-Goals
+- This is not a generic web app with ML pasted in.
+- This is not a chatbot.
+- This is not a simple image classifier.
+- This is not a synthetic-data-only demo.
+- This is not a TypeScript project.
+- This is not a heavy animation showcase or trendy UI clone.
+
+2.3 Success Criteria
+- The system processes documents end-to-end without manual backend intervention.
+- Extracted structured fields are returned in a usable JSON format.
+- Low-confidence values are clearly flagged.
+- The UI supports upload, review, edit, export, and history.
+- The backend exposes stable APIs for ingestion and retrieval.
+- The project can be deployed with Docker.
+- The final project can be explained as a production-style document AI system in interviews.
+
+--------------------------------------------------------------------
+3. ASSUMPTIONS
+--------------------------------------------------------------------
+
+3.1 User Level Assumption
+This PRD assumes an intermediate builder:
+- knows JavaScript well,
+- can work with Node.js and React,
+- has basic ML understanding,
+- is ready to use pretrained models and fine-tune where needed.
+
+3.2 Domain Assumption
+Primary domain: invoice and business document processing.
+The architecture should remain flexible enough to extend later to:
+- receipts,
+- purchase orders,
+- bank statements,
+- forms,
+- contracts.
+
+3.3 Technology Assumption
+All application code must use JavaScript only.
+- Frontend: JS frameworks allowed.
+- Backend: Node.js.
+- ML inference: JS-compatible runtime or JS service wrapper.
+- No TypeScript in source code.
+
+--------------------------------------------------------------------
+4. USER PERSONAS
+--------------------------------------------------------------------
+
+4.1 Finance Operations Analyst
+Needs to process many invoices daily and quickly review uncertain fields.
+
+4.2 Accountant / AP Clerk
+Needs clean extraction of invoice data to reduce manual typing.
+
+4.3 Operations Manager
+Needs throughput, error visibility, and exportable data.
+
+4.4 System Integrator / Developer
+Needs REST endpoints and stable JSON output for ERP or internal tools.
+
+4.5 Reviewer / Admin
+Needs correction workflow, audit trail, and confidence-based routing.
+
+--------------------------------------------------------------------
+5. END-TO-END USER JOURNEYS
+--------------------------------------------------------------------
+
+5.1 Primary User Journey: Upload to Structured Output
+Step 1: User uploads a PDF/image/scanned invoice.
+Step 2: Backend stores the file and creates a processing job.
+Step 3: OCR extracts text and bounding boxes.
+Step 4: Layout-aware model identifies document regions and fields.
+Step 5: Field values are normalized and validated.
+Step 6: Confidence scores are assigned.
+Step 7: Output JSON is generated and saved.
+Step 8: UI shows extracted values, confidence, and warnings.
+Step 9: User can edit fields and export corrected JSON.
+
+5.2 Human Review Journey
+Step 1: Model flags low-confidence values.
+Step 2: Reviewer sees highlighted fields.
+Step 3: Reviewer edits incorrect values.
+Step 4: System stores both model prediction and final corrected value.
+Step 5: Corrected examples are available for future retraining.
+
+5.3 API Integration Journey
+Step 1: External system sends document to API.
+Step 2: API returns job ID immediately.
+Step 3: External system polls result endpoint or receives webhook.
+Step 4: Structured fields are returned in JSON.
+Step 5: Downstream systems ingest the cleaned data.
+
+--------------------------------------------------------------------
+6. FEATURE SCOPE
+--------------------------------------------------------------------
+
+6.1 Core Features
+- Document upload
+- OCR processing
+- Layout-aware field extraction
+- Confidence scoring
+- Field validation
+- JSON export
+- Review/edit workflow
+- Processing history
+- Searchable document list
+- REST API
+- Authentication for admin/API usage
+- Logging and error handling
+
+6.2 Advanced Features
+- Table line-item extraction
+- Duplicate invoice detection
+- Anomaly detection for suspicious totals
+- Multi-format support
+- Batch document upload
+- Retry queue for failed documents
+- Analytics dashboard
+- Audit trail of edits
+- Model version tracking
+
+--------------------------------------------------------------------
+7. FUNCTIONAL REQUIREMENTS
+--------------------------------------------------------------------
+
+7.1 Document Upload
+- Accept PDF, JPG, JPEG, PNG.
+- Support single document and batch upload.
+- Reject unsupported files with clear error messages.
+- Show upload progress.
+- Store original file securely.
+
+7.2 Preprocessing
+- Detect and correct skew.
+- Resize/normalize images where needed.
+- Split multi-page PDFs into page-level processing.
+- Handle low-quality scans, rotation, and noise.
+
+7.3 OCR
+- Extract text from document pages.
+- Preserve coordinates / bounding boxes.
+- Support line-level and word-level output.
+- Return OCR confidence when available.
+
+7.4 Document Classification
+- Identify whether uploaded file is invoice, receipt, form, or unsupported document.
+- Route supported document types into the correct extraction pipeline.
+- Reject or mark uncertain document types for review.
+
+7.5 Field Extraction
+Must extract at minimum:
+- invoice_number
+- invoice_date
+- vendor_name
+- vendor_address
+- buyer_name
+- subtotal
+- tax
+- discount
+- total_amount
+- currency
+- due_date
+- purchase_order_number
+- line_items
+
+Line items should ideally include:
+- description
+- quantity
+- unit_price
+- line_total
+
+7.6 Validation
+- Check date formats.
+- Check arithmetic consistency: subtotal + tax - discount = total.
+- Check currency presence.
+- Detect missing mandatory fields.
+- Flag duplicate invoice numbers from same vendor if possible.
+- Normalize values into standard formats.
+
+7.7 Confidence Scoring
+- Assign confidence score per field.
+- Flag fields below threshold for manual review.
+- Highlight extraction uncertainty in UI.
+- Store field-level confidence in output JSON.
+
+7.8 Human Review
+- Display source document alongside extracted fields.
+- Allow editing of any extracted value.
+- Keep original model output and corrected final value.
+- Track who edited what and when.
+
+7.9 Export
+- Download structured JSON.
+- Copy JSON to clipboard.
+- Optionally export CSV for accounting workflows.
+
+7.10 Search and History
+- Search past documents by vendor, invoice number, date, status.
+- Filter by confidence, error, or document type.
+- View processing timeline and result history.
+
+7.11 API
+- Upload document via REST.
+- Fetch job status.
+- Fetch structured results.
+- Fetch raw OCR output if requested.
+- Update corrected labels for review workflow.
+
+--------------------------------------------------------------------
+8. ML/DL REQUIREMENTS
+--------------------------------------------------------------------
+
+8.1 ML Objectives
+The ML system must do more than OCR. It must understand:
+- document structure,
+- spatial layout,
+- relationships between labels and values,
+- multi-field consistency.
+
+8.2 Model Components
+Recommended model stages:
+1. OCR model or OCR engine
+2. Layout parser / document encoder
+3. Field extraction model
+4. Validation and confidence scoring layer
+5. Optional anomaly detection layer
+
+8.3 Recommended ML Approaches
+- OCR: Tesseract.js, PaddleOCR, or OCR service integrated into a JS pipeline.
+- Layout understanding: Layout-aware transformer concept via inference service or JS-compatible model execution.
+- Extraction: token classification / key-value linking / question answering over document text.
+- Anomaly detection: rule-based checks plus optional ML-based outlier scoring.
+- Confidence scoring: probability thresholds, calibration, heuristic fallbacks.
+
+8.4 Training Data Strategy
+Use real public datasets only.
+Suggested datasets:
+- FUNSD for form understanding
+- DocVQA for document question answering
+- RVL-CDIP for document classification
+- CORD for receipts and structured extraction
+- SROIE for receipt OCR/IE
+- Public invoice datasets where available from research repositories or Kaggle-style benchmark datasets
+
+8.5 Data Challenges to Handle
+- OCR mistakes
+- Missing values
+- Variable layouts
+- Multi-page documents
+- Table rows and line items
+- Different currencies and date formats
+- Noisy scans and shadows
+- Duplicate or conflicting fields
+
+8.6 Evaluation Metrics
+- Field-level precision, recall, F1
+- Exact match accuracy for key fields
+- OCR character error rate when relevant
+- Line-item extraction quality
+- Confidence calibration
+- Manual review reduction rate
+- Processing time per document
+
+--------------------------------------------------------------------
+9. MODEL OUTPUT SPECIFICATION
+--------------------------------------------------------------------
+
+The system should return output similar to:
+
+{
+  "document_id": "doc_123",
+  "document_type": "invoice",
+  "vendor_name": {
+    "value": "ABC Supplies Pvt Ltd",
+    "confidence": 0.97,
+    "source": "ocr+layout"
+  },
+  "invoice_number": {
+    "value": "INV-2026-1042",
+    "confidence": 0.94,
+    "source": "layout_model"
+  },
+  "invoice_date": {
+    "value": "2026-05-20",
+    "confidence": 0.91
+  },
+  "subtotal": {
+    "value": 12000,
+    "currency": "INR",
+    "confidence": 0.96
+  },
+  "tax": {
+    "value": 2160,
+    "confidence": 0.95
+  },
+  "total_amount": {
+    "value": 14160,
+    "confidence": 0.98,
+    "validation_status": "passed"
+  },
+  "line_items": [
+    {
+      "description": "Office Chairs",
+      "quantity": 4,
+      "unit_price": 2500,
+      "line_total": 10000
+    }
+  ],
+  "flags": [
+    "vendor_address_low_confidence"
+  ]
+}
+
+--------------------------------------------------------------------
+10. DATA FLOW AND PIPELINE
+--------------------------------------------------------------------
+
+10.1 Processing Pipeline
+Upload -> Storage -> Job Queue -> Preprocessing -> OCR -> Layout Model -> Field Extraction -> Validation -> Confidence Scoring -> Save Results -> UI/API Response
+
+10.2 Detailed Processing Rules
+- Each file receives a unique job ID.
+- Multi-page documents are split and processed page by page.
+- OCR output is normalized before extraction.
+- If extraction fails, job status becomes failed_review or retry_pending.
+- If arithmetic validation fails, document is flagged.
+- If confidence is low, reviewer intervention is requested.
+
+10.3 Retry Strategy
+- Retry OCR once on failure.
+- Retry extraction once if OCR succeeds but extraction fails.
+- Mark permanent failure after retry limit is reached.
+- Keep error logs for debugging.
+
+--------------------------------------------------------------------
+11. SYSTEM ARCHITECTURE
+--------------------------------------------------------------------
+
+11.1 Frontend
+- Clean, professional dashboard
+- Upload area
+- Document list
+- Result viewer
+- Editable extraction form
+- Confidence badges
+- Status indicators
+- Export actions
+- History page
+- Admin / settings page
+
+11.2 Backend
+- Node.js API server
+- Authentication middleware
+- File upload handler
+- Job queue worker
+- OCR service wrapper
+- Extraction service wrapper
+- Validation engine
+- Result storage layer
+- Logging and monitoring layer
+
+11.3 Storage
+- Store original documents in object storage or local filesystem during development.
+- Store structured outputs in PostgreSQL or MongoDB.
+- Store audit logs separately.
+- Store model metadata and versions.
+
+11.4 ML Runtime Strategy
+Since the project must use JavaScript:
+- Use JS-native inference where practical.
+- For heavier ML models, run inference through a JS-accessible service or ONNX-based execution path.
+- Keep the application codebase JavaScript-only even if a pretrained model was originally trained elsewhere.
+- Provide a clear wrapper so the product behaves as a JS system from the application perspective.
+
+11.5 Recommended Architecture Pattern
+- Monorepo with separate frontend and backend folders
+- Backend API + worker processes
+- Shared validation utilities
+- Shared schema definitions in plain JS
+- Environment-based config
+- Dockerized services
+
+--------------------------------------------------------------------
+12. TECH STACK
+--------------------------------------------------------------------
+
+12.1 Frontend
+- React.js
+- Vite
+- Plain JavaScript
+- HTML5
+- CSS3
+- Tailwind CSS only if styled carefully, or custom CSS for a more human-made look
+- React Router
+- Axios or fetch API
+- Chart.js for metrics
+
+12.2 Backend
+- Node.js
+- Express.js
+- Multer for file uploads
+- JSON Web Token authentication
+- Winston for logging
+- Zod or Joi for request validation
+- Nodemailer optional for notifications
+
+12.3 ML / Document Processing
+- Tesseract.js or OCR service wrapper
+- PaddleOCR integration if needed through service layer
+- ONNX Runtime for JavaScript if model export is used
+- Hugging Face model use via inference endpoint or JS-compatible wrapper
+- OpenCV.js if image preprocessing is done in-browser or in Node through bindings
+
+12.4 Storage
+- PostgreSQL for structured business data
+- MongoDB optional for flexible document metadata
+- Local filesystem for development
+- S3-compatible object storage for production-like deployment
+
+12.5 DevOps
+- Docker
+- Docker Compose
+- GitHub Actions for CI
+- PM2 optional for Node process management
+- Nginx optional as reverse proxy
+- Environment variables with .env files
+
+12.6 Monitoring
+- Application logs
+- Error tracking
+- Job processing metrics
+- Optional Prometheus/Grafana if you want a stronger production story
+
+--------------------------------------------------------------------
+13. UI / UX REQUIREMENTS
+--------------------------------------------------------------------
+
+13.1 UI Style
+- Professional, minimal, and calm.
+- No excessive gradients, glowing cards, or trendy animation overload.
+- No “AI-generated startup landing page” look.
+- Use clear spacing, readable typography, neutral colors, and strong hierarchy.
+- Make it look like a real enterprise internal tool.
+
+13.2 Pages
+- Login page
+- Dashboard
+- Document upload page
+- Processing queue page
+- Document detail page
+- Review/edit page
+- History page
+- Settings/admin page
+
+13.3 UI Components
+- Table with filters and sorting
+- Confidence badges
+- Status pills
+- Document preview panel
+- Editable field form
+- Timeline / audit panel
+- Export buttons
+- Empty states with practical guidance
+- Error states with useful messages
+
+13.4 UX Behaviors
+- Show upload progress.
+- Show job status updates.
+- Show warnings for low-confidence fields.
+- Keep editable fields close to document preview.
+- Support keyboard-friendly interactions.
+- Show validation errors clearly.
+
+--------------------------------------------------------------------
+14. API REQUIREMENTS
+--------------------------------------------------------------------
+
+14.1 Core Endpoints
+- POST /api/documents/upload
+- GET /api/documents
+- GET /api/documents/:id
+- GET /api/documents/:id/result
+- GET /api/documents/:id/ocr
+- PATCH /api/documents/:id/fields
+- POST /api/documents/:id/reprocess
+- GET /api/metrics
+- GET /api/health
+
+14.2 API Behavior
+- Return clear error messages.
+- Use consistent response schema.
+- Provide job status: queued, processing, completed, failed, needs_review.
+- Support pagination and filtering.
+- Protect admin endpoints with authentication.
+
+14.3 API Response Standards
+- Always include request ID.
+- Always include status.
+- Include error codes for predictable client handling.
+
+--------------------------------------------------------------------
+15. DATABASE REQUIREMENTS
+--------------------------------------------------------------------
+
+15.1 Core Tables / Collections
+- users
+- documents
+- extraction_jobs
+- extracted_fields
+- line_items
+- model_versions
+- audit_logs
+- review_actions
+- errors
+
+15.2 Key Data Retention Rules
+- Original document stored with document record.
+- Model prediction preserved before human edits.
+- Corrected output stored separately.
+- Audit history must not be overwritten.
+- Failed jobs kept for debugging.
+
+--------------------------------------------------------------------
+16. SECURITY AND COMPLIANCE
+--------------------------------------------------------------------
+
+16.1 Security
+- Validate uploaded file types.
+- Limit maximum file size.
+- Sanitize file names.
+- Keep private uploads access-controlled.
+- Protect APIs with authentication.
+- Rate-limit upload and extraction endpoints.
+- Log security-relevant events.
+
+16.2 Privacy
+- Do not expose documents publicly.
+- Avoid logging sensitive raw data unnecessarily.
+- Keep audit trails internal.
+
+16.3 Compliance-Friendly Thinking
+Even if the project is a portfolio project, design it like it could later support:
+- finance records,
+- internal audit,
+- access control,
+- role-based review.
+
+--------------------------------------------------------------------
+17. TESTING STRATEGY
+--------------------------------------------------------------------
+
+17.1 Unit Tests
+- validation functions
+- date normalization
+- arithmetic checks
+- confidence threshold logic
+- API input validation
+
+17.2 Integration Tests
+- upload to job creation
+- OCR to extraction flow
+- edit and resubmit flow
+- export flow
+
+17.3 Model Evaluation Tests
+- field-level accuracy tests
+- benchmark dataset evaluation
+- regression tests for previously fixed document formats
+
+17.4 UI Tests
+- upload flow
+- edit flow
+- filter/search flow
+- error states
+
+17.5 Failure Tests
+- corrupt PDF
+- unsupported file type
+- empty document
+- blurry image
+- multi-page document with one bad page
+
+--------------------------------------------------------------------
+18. DEPLOYMENT REQUIREMENTS
+--------------------------------------------------------------------
+
+18.1 Local Development
+- Run frontend and backend with Docker Compose.
+- One command to start the system.
+- Sample data included for demo.
+
+18.2 Production-Like Deployment
+- Separate frontend and backend containers.
+- Persistent storage for documents and database.
+- Environment-based configuration.
+- Health checks for services.
+
+18.3 Suggested Deployment Stack
+- Frontend on Vercel / Netlify / Nginx-hosted static build
+- Backend on Render / Railway / AWS / GCP / Azure
+- Database on managed PostgreSQL
+- File storage on S3-compatible object storage
+
+--------------------------------------------------------------------
+19. PROJECT ROADMAP
+--------------------------------------------------------------------
+
+Phase 1: Planning and Data
+- finalize scope
+- pick datasets
+- define target fields
+- create schema
+- build sample document parser
+
+Phase 2: OCR and Preprocessing
+- implement upload
+- preprocessing
+- OCR extraction
+- store OCR output
+
+Phase 3: Field Extraction
+- implement extraction model/pipeline
+- normalize fields
+- generate JSON output
+
+Phase 4: Validation and Review
+- arithmetic and business-rule checks
+- confidence scoring
+- human correction workflow
+
+Phase 5: API and UI
+- build backend endpoints
+- build dashboard and review pages
+- connect frontend to backend
+
+Phase 6: Testing and Deployment
+- write tests
+- benchmark on public datasets
+- containerize
+- deploy and document
+
+--------------------------------------------------------------------
+20. ACCEPTANCE CRITERIA
+--------------------------------------------------------------------
+
+The project is considered complete when:
+- A user can upload a real invoice/document and get structured output.
+- The system can process supported documents end-to-end.
+- Extracted fields are visible, editable, and exportable.
+- Confidence and validation warnings are shown correctly.
+- The backend exposes working APIs.
+- The frontend looks professional and not template-generated.
+- The project is fully JavaScript-based in application code.
+- The project can be run locally with clear setup instructions.
+- The project includes documentation and sample outputs.
+
+--------------------------------------------------------------------
+21. DELIVERABLES
+--------------------------------------------------------------------
+
+- Frontend application in JavaScript
+- Node.js backend API
+- Document processing pipeline
+- OCR integration
+- Extraction and validation logic
+- Database schema
+- Docker setup
+- README and setup guide
+- API documentation
+- Sample dataset instructions
+- Evaluation report
+- Demo screenshots or walkthrough
+
+--------------------------------------------------------------------
+22. RESUME POSITIONING
+--------------------------------------------------------------------
+
+Suggested resume description:
+Built an end-to-end document intelligence platform in JavaScript that extracts and validates structured invoice data from PDFs/images using OCR, layout-aware processing, confidence scoring, and human review workflows; exposed REST APIs, persistent storage, and Dockerized deployment for production-style document automation.
+
+--------------------------------------------------------------------
+23. FINAL PRODUCT DEFINITION
+--------------------------------------------------------------------
+
+This project is not just a document parser. It is a production-style document intelligence system that combines:
+- OCR,
+- ML/DL-based extraction,
+- validation,
+- review workflow,
+- API integration,
+- clean UI,
+- database persistence,
+- and deployment readiness.
+
+The final result should be strong enough to discuss in interviews as an industry-grade ML product, not a basic student project.
