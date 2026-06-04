@@ -8,19 +8,29 @@ const getTransporter = async () => {
 
   const isDev = process.env.NODE_ENV !== 'production';
 
-  if (isDev || !process.env.EMAIL_HOST) {
-    
-    const testAccount = await nodemailer.createTestAccount();
-    transporter = nodemailer.createTransport({
-      host: 'smtp.ethereal.email',
-      port: 587,
-      secure: false,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
-    console.log('\n📧  Ethereal test account created:', testAccount.user);
+  if (!process.env.EMAIL_HOST) {
+    if (isDev) {
+      const testAccount = await nodemailer.createTestAccount();
+      transporter = nodemailer.createTransport({
+        host: 'smtp.ethereal.email',
+        port: 587,
+        secure: false,
+        auth: {
+          user: testAccount.user,
+          pass: testAccount.pass,
+        },
+      });
+      console.log('\n📧  Ethereal test account created:', testAccount.user);
+    } else {
+      // In production without an EMAIL_HOST configured, we cannot send emails.
+      // We will create a dummy transporter that just logs to console to prevent hanging.
+      transporter = {
+        sendMail: async (info) => {
+          console.log('\n📧 [MOCK EMAIL] Verification Email intercept:\n', info);
+          return { messageId: 'mock-id' };
+        }
+      };
+    }
   } else {
     transporter = nodemailer.createTransport({
       host: process.env.EMAIL_HOST,

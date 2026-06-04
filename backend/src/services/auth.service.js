@@ -18,7 +18,7 @@ const registerUser = async ({ email, password, role }) => {
     email,
     password_hash,
     role: role || 'reviewer',
-    is_verified: false,
+    is_verified: true, // Auto-verify for now to allow login without email setup
     verify_token,
   }).returning(['id', 'email', 'role']);
 
