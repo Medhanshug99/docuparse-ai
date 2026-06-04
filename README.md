@@ -1,8 +1,8 @@
-# 🤖 DocuParse AI
+#  DocuParse AI
 
 > **Intelligent Document Data Extraction Platform** — Upload invoices and bills, let AI extract structured data in seconds.
 
-![DocuParse AI Banner](./frontend/src/assets/logo.png)
+<!-- ![DocuParse AI Banner](./frontend/src/assets/logo.png) -->
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.x-green.svg)](https://nodejs.org/)
@@ -12,35 +12,34 @@
 
 ---
 
-## 📌 What is DocuParse AI?
+##  What is DocuParse AI?
 
 **DocuParse AI** is a full-stack intelligent document processing platform. Users upload invoice images (PDF, PNG, JPG), and the system uses a fine-tuned **LayoutLMv3** transformer model — backed by **EasyOCR** for text detection — to automatically extract structured fields like:
 
-- 🧾 Invoice Number & Date
-- 🏢 Vendor Name & Address
-- 💰 Subtotal, Tax, Discount, and Total Amount
-- 📋 Bill-To / Customer Information
+-  Invoice Number & Date
+-  Vendor Name & Address
+-  Subtotal, Tax, Discount, and Total Amount
+-  Bill-To / Customer Information
 
 The platform features confidence scoring per field, validation flagging, a human-in-the-loop review interface, and supports export in **JSON** and **Excel (XLSX)** formats.
 
 ---
 
-## ✨ Features
+##  Features
 
 | Feature | Description |
 |---|---|
-| 🧠 AI Extraction | Fine-tuned LayoutLMv3 + EasyOCR extracts invoice fields with confidence scores |
-| 📊 Analytics Dashboard | Live metrics: total docs, completion rates, avg. AI confidence |
-| ✅ Human-in-the-loop | Reviewers can correct any extracted field before approving |
-| 🔐 Auth System | JWT-based authentication with email verification |
-| 📥 Export | Download results as JSON or Excel (XLSX) |
-| 🚦 Job Queue | Async processing via BullMQ + Redis — real-time status polling |
-| 🐳 Docker-Ready | Full `docker-compose` stack for DB, Redis, and ML service |
-| 🎨 Premium UI | Glassmorphism design with micro-animations, built in React + TailwindCSS |
+|  AI Extraction | Fine-tuned LayoutLMv3 + EasyOCR extracts invoice fields with confidence scores |
+|  Analytics Dashboard | Live metrics: total docs, completion rates, avg. AI confidence |
+|  Human-in-the-loop | Reviewers can correct any extracted field before approving |
+|  Auth System | JWT-based authentication with email verification |
+|  Export | Download results as JSON or Excel (XLSX) |
+|  Job Queue | Async processing via BullMQ + Redis — real-time status polling |
+|  Docker-Ready | Full `docker-compose` stack for DB, Redis, and ML service |
 
 ---
 
-## 🧱 Tech Stack
+##  Tech Stack
 
 ### Frontend
 | Technology | Role |
@@ -84,7 +83,7 @@ The platform features confidence scoring per field, validation flagging, a human
 
 ---
 
-## 🗂️ Project Structure
+##  Project Structure
 
 ```
 DocuParse AI/
@@ -116,7 +115,7 @@ DocuParse AI/
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
@@ -195,7 +194,7 @@ Open [http://localhost:5174](http://localhost:5174) in your browser.
 
 ---
 
-## 📖 How to Use
+##  How to Use
 
 1. **Sign Up** — Create an account and verify your email (check the Ethereal preview link in the terminal for local testing).
 2. **Upload a Document** — From the Dashboard, drag-and-drop or click to upload an invoice image (PDF, PNG, JPG).
@@ -206,7 +205,7 @@ Open [http://localhost:5174](http://localhost:5174) in your browser.
 
 ---
 
-## 🧪 API Endpoints
+##  API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -221,7 +220,7 @@ Open [http://localhost:5174](http://localhost:5174) in your browser.
 
 ---
 
-## 🤝 Contributing
+##  Contributing
 
 Pull requests are welcome! For major changes, please open an issue first.
 
