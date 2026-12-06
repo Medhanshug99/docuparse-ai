@@ -27,16 +27,41 @@ flowchart LR
 
 ---
 
-##  Model Evaluation (CORD Test Split)
+## Evaluation
 
-The ML service loads [`Medhansh123/docuparse-layoutlmv3-cord`](https://huggingface.co/Medhansh123/docuparse-layoutlmv3-cord) (`microsoft/layoutlmv3-base` fine-tuned on `nielsr/cord-layoutlmv3`, 61 CORD labels) from the Hugging Face Hub.
+`microsoft/layoutlmv3-base` was fine-tuned for token classification on the CORD receipt dataset (`nielsr/cord-layoutlmv3`: 800 train, 100 validation, 100 test, 61 labels) for 10 epochs (learning rate `2e-5`, batch size 4, seed 42, fp16) on one Kaggle T4 GPU (about 16 minutes). The best checkpoint was selected on the validation split in a single training run, and the test split was held out for final `seqeval` evaluation. Published weights are hosted at [Medhansh123/docuparse-layoutlmv3-cord](https://huggingface.co/Medhansh123/docuparse-layoutlmv3-cord).
 
-| Metric | Score | Details |
+### Entity-level test metrics (CORD given words and boxes)
+
+| Metric | Score | Notes |
 |---|---|---|
-| **Entity-level Micro F1** | **0.946** | CORD test split (100 receipts), single run, `seqeval` |
-| **Entity-level Macro F1** | **0.735** | CORD test split (100 receipts), single run, `seqeval` |
+| Micro precision | 0.939 | `seqeval`, 100 test receipts, no OCR |
+| Micro recall | 0.952 | `seqeval`, 100 test receipts, no OCR |
+| Micro F1 | 0.946 | `seqeval`, 100 test receipts, no OCR |
+| Macro F1 | 0.735 | Rare labels weak (see below) |
 
-> **Important**: These scores are measured on CORD's **given ground-truth words and bounding boxes** (no OCR), reproduced via [`ml_service/evaluate_cord.py`](ml_service/evaluate_cord.py) and [`training/train_cord.py`](training/train_cord.py).
+Rare labels with 0.000 F1 on 3-7 test samples each: `MENU.ETC`, `MENU.ITEMSUBTOTAL`, `TOTAL.MENUTYPE_CNT`, `TOTAL.TOTAL_ETC`. `TOTAL.EMONEYPRICE` scores 0.200 on 2 test samples.
+
+### TOTAL.TOTAL_PRICE exact match (95 test receipts with a total label)
+
+Metric definition: digits-only exact match comparing the highest-confidence predicted `TOTAL.TOTAL_PRICE` entity against ground truth across the 95 CORD test receipts that contain a total label.
+
+| Input mode | Exact match | No total prediction |
+|---|---|---|
+| Given words and boxes (`predict_from_words`) | 94/95 (98.9%) | 1 |
+| Full pipeline with EasyOCR (`predict`, image in) | 20/95 (21.1%) | 27 |
+
+### Interpretation
+
+The model is accurate when given clean words and bounding boxes (0.946 micro F1 and 98.9% total exact match). In end-to-end inference from raw images, the EasyOCR stage is the current bottleneck and causes scores on pre-extracted CORD words and boxes not to transfer to raw images.
+
+Full per-label classification report: [docs/docuparse_test_report.txt](docs/docuparse_test_report.txt).
+
+### Reproducing
+
+- Training: [training/train_cord.py](training/train_cord.py)
+- Entity-level `seqeval` report: [ml_service/evaluate_cord.py](ml_service/evaluate_cord.py)
+- `TOTAL.TOTAL_PRICE` exact-match comparison: [ml_service/evaluate_total_match.py](ml_service/evaluate_total_match.py)
 
 ---
 
