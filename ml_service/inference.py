@@ -1,5 +1,5 @@
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, UnidentifiedImageError
 import torch
 
@@ -25,6 +25,51 @@ except ImportError:
 
 DEFAULT_MODEL_ID = "Medhansh123/docuparse-layoutlmv3-cord"
 MODEL_SOURCE = "layoutlmv3_cord_easyocr"
+
+
+def split_ocr_segment_to_words(
+    text: str,
+    bbox: List[List[float]],
+    width: int,
+    height: int,
+) -> Tuple[List[str], List[List[int]]]:
+    """Split an OCR text segment into words with 0-1000 boxes proportional to char counts."""
+    segment_words = str(text).split()
+    if not segment_words or width <= 0 or height <= 0:
+        return [], []
+
+    xs = [p[0] for p in bbox]
+    ys = [p[1] for p in bbox]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+
+    ny0 = max(0, min(1000, int(1000 * (y0 / height))))
+    ny1 = max(0, min(1000, int(1000 * (y1 / height))))
+    if ny1 < ny0:
+        ny1 = ny0
+
+    total_chars = sum(len(w) for w in segment_words)
+    if total_chars == 0:
+        return [], []
+
+    words_out: List[str] = []
+    boxes_out: List[List[int]] = []
+    cum_chars = 0
+    seg_width = x1 - x0
+
+    for w in segment_words:
+        wx0 = x0 + seg_width * (cum_chars / total_chars)
+        cum_chars += len(w)
+        wx1 = x0 + seg_width * (cum_chars / total_chars)
+
+        nx0 = max(0, min(1000, int(1000 * (wx0 / width))))
+        nx1 = max(0, min(1000, int(1000 * (wx1 / width))))
+        if nx1 < nx0:
+            nx1 = nx0
+
+        words_out.append(w)
+        boxes_out.append([nx0, ny0, nx1, ny1])
+
+    return words_out, boxes_out
 
 
 def decode_token_predictions(
@@ -212,21 +257,9 @@ class DocumentExtractorModel:
         for (bbox, text, prob) in ocr_results:
             if prob < 0.3 or not str(text).strip():
                 continue
-            words.append(str(text).strip())
-            xs = [p[0] for p in bbox]
-            ys = [p[1] for p in bbox]
-            x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-
-            x0 = max(0, min(1000, int(1000 * (x0 / width))))
-            y0 = max(0, min(1000, int(1000 * (y0 / height))))
-            x1 = max(0, min(1000, int(1000 * (x1 / width))))
-            y1 = max(0, min(1000, int(1000 * (y1 / height))))
-            if x1 < x0:
-                x1 = x0
-            if y1 < y0:
-                y1 = y0
-
-            boxes.append([x0, y0, x1, y1])
+            seg_words, seg_boxes = split_ocr_segment_to_words(text, bbox, width, height)
+            words.extend(seg_words)
+            boxes.extend(seg_boxes)
 
         return words, boxes
 

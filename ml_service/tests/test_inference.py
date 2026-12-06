@@ -7,7 +7,11 @@ ML_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ML_SERVICE_DIR not in sys.path:
     sys.path.insert(0, ML_SERVICE_DIR)
 
-from inference import aggregate_entities_to_fields, decode_token_predictions
+from inference import (
+    aggregate_entities_to_fields,
+    decode_token_predictions,
+    split_ocr_segment_to_words,
+)
 
 
 def test_decode_bio_entities_with_real_confidence():
@@ -89,3 +93,15 @@ def test_cord_mapping_config():
     assert mapping["line_item_labels"]["MENU.NM"] == "description"
     assert mapping["line_item_labels"]["MENU.CNT"] == "quantity"
     assert mapping["line_item_labels"]["MENU.PRICE"] == "line_total"
+
+
+def test_split_ocr_segment_to_words_proportional_boxes():
+    # Segment "AB CDEF" (2 + 4 = 6 chars) spanning x=[0, 600], y=[100, 150] on 1000x1000 image
+    bbox = [[0, 100], [600, 100], [600, 150], [0, 150]]
+    words, boxes = split_ocr_segment_to_words("AB CDEF", bbox, width=1000, height=1000)
+
+    assert words == ["AB", "CDEF"]
+    assert boxes == [
+        [0, 100, 200, 150],
+        [200, 100, 600, 150],
+    ]
