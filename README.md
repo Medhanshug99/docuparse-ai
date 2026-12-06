@@ -1,17 +1,14 @@
-#  DocuParse AI
+# DocuParse AI
 
-> **Intelligent Receipt & Document Data Extraction Platform** — Upload receipts (PDF, PNG, JPG), extract structured totals and line items with LayoutLMv3 + EasyOCR, and review/export in JSON or Excel.
+Receipt data extraction platform that extracts totals, taxes, and line items from uploaded receipts using LayoutLMv3 and EasyOCR, with an async job queue and a human review interface.
 
 [![CI](https://github.com/Medhanshug99/docuparse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Medhanshug99/docuparse-ai/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-22.x-green.svg)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791.svg)](https://www.postgresql.org/)
 
----
+## Overview
 
-##  Architecture
+DocuParse AI lets users upload receipt files (PNG, JPG, or single-page PDF) through a React web interface. The Node.js/Express backend stores document metadata in PostgreSQL, enqueues extraction jobs in Redis via BullMQ, and dispatches the file to a FastAPI ML service. The ML service runs EasyOCR for word and bounding-box detection and a fine-tuned LayoutLMv3 token-classification model (`Medhansh123/docuparse-layoutlmv3-cord`) to extract structured fields and line items. A validation step flags missing totals, low-confidence fields, or arithmetic mismatches for manual review before export to JSON or XLSX.
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -25,7 +22,14 @@ flowchart LR
     W -->|Save Fields & Line Items| PG
 ```
 
----
+## Features
+
+- Authentication with bcrypt password hashing, JWT bearer tokens, and Zod request validation.
+- Asynchronous document processing via BullMQ and Redis with 3 retry attempts and exponential backoff on 5xx/timeout errors from the ML service.
+- LayoutLMv3 + EasyOCR extraction mapped from CORD labels (`shared/cord_mapping.json`) into `total_amount`, `subtotal`, `tax`, `discount`, payment/service fields, and `line_items`.
+- Rule-based validation (`backend/src/services/validation.service.js`) checking required `total_amount`, confidence `< 0.80`, and `subtotal + tax - discount == total_amount`.
+- Review UI (`DocumentReview.jsx`) for editing extracted fields, viewing line items, approving documents, and exporting JSON or XLSX.
+- Per-user metrics dashboard (`GET /api/metrics`) showing status counts, average field confidence, and recent jobs.
 
 ## Evaluation
 
@@ -70,72 +74,112 @@ pip install -r ml_service/requirements.txt datasets
 python ml_service/evaluate_total_match.py
 ```
 
----
+## Limitations and next steps
 
-##  Honest Limitations
+- Receipts only: fine-tuned on CORD receipts (`nielsr/cord-layoutlmv3`), not general invoices.
+- Missing invoice fields: does not predict `invoice_number`, `invoice_date`, `vendor_name`, or `due_date`.
+- OCR bottleneck: EasyOCR lowers real-world performance to 21.1% `TOTAL.TOTAL_PRICE` exact match on the CORD test split.
+- Rare labels are weak (macro F1 0.735 vs micro F1 0.946).
+- Single-page PDFs: `pypdfium2` renders only page 0.
 
-- **Receipts only**: The model is fine-tuned on CORD receipts (`nielsr/cord-layoutlmv3`), not general B2B invoices.
-- **No merchant or invoice ID extraction**: This model does **not** predict `vendor_name`, `invoice_number`, `invoice_date`, or `due_date`. Those fields are not fabricated.
-- **OCR impact in production**: End-to-end inference uses **EasyOCR** to detect words and bounding boxes, so real-world accuracy on noisy scans or skewed photos is lower than the CORD test split score above.
-- **Rare labels**: Macro F1 (`0.735`) is noticeably lower than micro F1 (`0.946`) because rare CORD labels have few training examples.
-- **Single-page PDFs**: PDF uploads are converted to an image using `pypdfium2` on the first page only.
+## Tech stack
 
----
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, Vite 8, TailwindCSS 3, TanStack Query v5, React Router v7, Axios, SheetJS (`xlsx`), Lucide React |
+| Backend | Node.js (JavaScript), Express 5, Knex.js, PostgreSQL 15, BullMQ, Redis 7, JWT, Bcrypt, Multer, Nodemailer, Zod |
+| ML Service | Python 3.10+, FastAPI, PyTorch, Hugging Face Transformers (`LayoutLMv3ForTokenClassification`), EasyOCR, `pypdfium2` |
+| Infrastructure | Docker, Docker Compose, GitHub Actions |
 
-##  Tech Stack
-
-- **Frontend**: React 19, Vite 8, TailwindCSS 3, TanStack Query v5, React Router v7, Axios, SheetJS (`xlsx`)
-- **Backend**: Node.js, Express 5, Knex.js, PostgreSQL 15, BullMQ, Redis 7, JWT + Bcrypt, Multer, Zod
-- **ML Service**: FastAPI, PyTorch, Hugging Face Transformers (`LayoutLMv3ForTokenClassification`), EasyOCR, `pypdfium2`
-
----
-
-##  Getting Started
+## Getting started
 
 ### Prerequisites
-- [Node.js 20+](https://nodejs.org/) (CI uses Node 22)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [Python 3.10+](https://www.python.org/) (if running `ml_service` outside Docker)
 
-### 1. Clone & Start Infrastructure
+- Node.js 20+ (CI uses Node 22)
+- Docker Desktop
+- Python 3.10+ (if running `ml_service` outside Docker)
+
+### Environment variables
+
+Copy `backend/.env.example` to `backend/.env` and adjust values as needed. Key variables in [backend/.env.example](backend/.env.example):
+
+- `PORT`, `NODE_ENV`
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL`
+- `JWT_SECRET` (required when `NODE_ENV=production`)
+- `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_TLS`
+- `ML_SERVICE_URL`
+- `FRONTEND_URL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_SECURE`, `EMAIL_USER`, `EMAIL_PASS`
+
+### Commands
+
+1. Start PostgreSQL, Redis, and the ML service:
+
 ```bash
-git clone https://github.com/Medhanshug99/docuparse-ai.git
-cd docuparse-ai
 docker-compose up -d
 ```
-This starts:
-- PostgreSQL on `localhost:5433`
-- Redis on `localhost:6379`
-- ML Inference Service on `localhost:8000` (downloads `Medhansh123/docuparse-layoutlmv3-cord` from Hugging Face Hub on first start)
 
-### 2. Configure & Start the Backend
+2. Run database migrations and start the backend:
+
 ```bash
 cd backend
 cp .env.example .env
 npm install
 npx knex migrate:latest
 npm run dev
-# Backend running on http://localhost:4000
 ```
 
-### 3. Start the Frontend
+3. Start the frontend:
+
 ```bash
 cd frontend
 npm install
 npm run dev
-# Frontend running on http://localhost:5174
 ```
 
----
+## API endpoints
 
-##  Tests
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Create a user account (`role` is always `user`) |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive a JWT |
+| `GET` | `/api/auth/verify-email` | Public | Verify email address using `?token=` |
+| `POST` | `/api/documents/upload` | Bearer JWT | Upload a receipt (`PDF`, `JPG`, `PNG`, max 10 MB) and queue extraction |
+| `GET` | `/api/documents` | Bearer JWT | List documents owned by the current user (optional `?status=`) |
+| `GET` | `/api/documents/:id` | Bearer JWT | Get metadata for an owned document |
+| `GET` | `/api/documents/:id/result` | Bearer JWT | Get extracted fields, validation statuses, and `line_items` |
+| `PATCH` | `/api/documents/:id/fields` | Bearer JWT | Update extracted fields (Zod-validated) and mark `completed` |
+| `DELETE` | `/api/documents/:id` | Bearer JWT | Delete an owned document, cascaded rows, and uploaded file |
+| `GET` | `/api/metrics` | Bearer JWT | Get document counts, average field confidence, and recent jobs |
+| `GET` | `/api/health` | Public | Backend health check |
 
-- **Backend unit tests** (mocked DB/Redis): `npm test --workspace=backend`
-- **ML unit tests** (offline, `SKIP_MODEL_LOAD=1`): `SKIP_MODEL_LOAD=1 pytest ml_service/tests -v`
-- **Frontend lint & build**: `npm run lint --workspace=frontend && npm run build --workspace=frontend`
+## Project structure
 
----
+```text
+DocuParse AI/
+├── .github/workflows/ci.yml   # GitHub Actions CI workflow
+├── backend/                   # Node.js / Express API, BullMQ worker, Knex migrations
+├── docs/                      # Evaluation reports
+├── frontend/                  # React + Vite SPA
+├── ml_service/                # FastAPI + EasyOCR + LayoutLMv3 inference service
+├── shared/                    # Shared Zod schemas and CORD field mapping
+├── training/                  # Reproducible LayoutLMv3 CORD training script
+└── docker-compose.yml         # Local PostgreSQL, Redis, and ML service stack
+```
 
-## 📄 License
+## Testing
 
-Distributed under the MIT License. See `LICENSE` for more information.
+- Backend tests (mocked DB, Redis, and email):
+  ```bash
+  npm test --workspace=backend
+  ```
+- ML service unit tests (offline, no model download):
+  ```bash
+  SKIP_MODEL_LOAD=1 python -m pytest ml_service/tests -v
+  ```
+- Frontend lint and production build:
+  ```bash
+  npm run lint --workspace=frontend
+  npm run build --workspace=frontend
+  ```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `npm ci`, backend tests, frontend lint and build on Node 22, and `ml_service` pytest on Python 3.11.
