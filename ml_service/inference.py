@@ -72,6 +72,51 @@ def split_ocr_segment_to_words(
     return words_out, boxes_out
 
 
+def sort_words_reading_order(
+    words: List[str],
+    boxes: List[List[int]],
+    y_overlap_threshold: float = 0.5,
+) -> Tuple[List[str], List[List[int]]]:
+    """Sort words top-to-bottom, left-to-right, grouping into lines by vertical overlap."""
+    if not words or len(words) != len(boxes):
+        return words, boxes
+
+    items = sorted(zip(words, boxes), key=lambda wb: (wb[1][1], wb[1][0]))
+
+    lines: List[List[Tuple[str, List[int]]]] = []
+    line_y_ranges: List[List[int]] = []
+
+    for word, box in items:
+        y0, y1 = box[1], box[3]
+        if not lines:
+            lines.append([(word, box)])
+            line_y_ranges.append([y0, y1])
+            continue
+
+        ly0, ly1 = line_y_ranges[-1]
+        overlap = max(0, min(y1, ly1) - max(y0, ly0))
+        min_height = max(1, min(y1 - y0, ly1 - ly0))
+        y_center = (y0 + y1) / 2.0
+
+        if (overlap / min_height) >= y_overlap_threshold or (ly0 <= y_center <= ly1):
+            lines[-1].append((word, box))
+            line_y_ranges[-1][0] = min(ly0, y0)
+            line_y_ranges[-1][1] = max(ly1, y1)
+        else:
+            lines.append([(word, box)])
+            line_y_ranges.append([y0, y1])
+
+    sorted_words: List[str] = []
+    sorted_boxes: List[List[int]] = []
+    for line in lines:
+        line.sort(key=lambda wb: wb[1][0])
+        for word, box in line:
+            sorted_words.append(word)
+            sorted_boxes.append(box)
+
+    return sorted_words, sorted_boxes
+
+
 def decode_token_predictions(
     words: List[str],
     word_ids: List[Optional[int]],
@@ -255,13 +300,18 @@ class DocumentExtractorModel:
         width, height = image.size
 
         for (bbox, text, prob) in ocr_results:
-            if prob < 0.3 or not str(text).strip():
+            text_str = str(text).strip()
+            if not text_str:
                 continue
-            seg_words, seg_boxes = split_ocr_segment_to_words(text, bbox, width, height)
+            # Keep numeric-looking text even if EasyOCR confidence is below 0.3
+            has_digit = any(ch.isdigit() for ch in text_str)
+            if prob < 0.3 and not has_digit:
+                continue
+            seg_words, seg_boxes = split_ocr_segment_to_words(text_str, bbox, width, height)
             words.extend(seg_words)
             boxes.extend(seg_boxes)
 
-        return words, boxes
+        return sort_words_reading_order(words, boxes)
 
     def _load_image(self, file_path: str) -> Image.Image:
         """Load an image or render the first page of a PDF to RGB PIL Image."""
@@ -299,6 +349,43 @@ class DocumentExtractorModel:
         except (UnidentifiedImageError, OSError) as e:
             raise ValueError(f"Invalid or corrupted image file: {e}") from e
 
+    def _chunk_words_and_boxes(
+        self,
+        words: List[str],
+        boxes: List[List[int]],
+        max_tokens: int = 510,
+    ) -> List[Tuple[List[str], List[List[int]]]]:
+        """Split words/boxes into windows that fit within LayoutLMv3's 512-token limit."""
+        tokenizer = getattr(self.processor, "tokenizer", None)
+        word_token_counts: List[int] = []
+        for w in words:
+            if tokenizer is not None:
+                count = max(1, len(tokenizer(w, add_special_tokens=False)["input_ids"]))
+            else:
+                count = 1
+            word_token_counts.append(count)
+
+        chunks: List[Tuple[List[str], List[List[int]]]] = []
+        cur_words: List[str] = []
+        cur_boxes: List[List[int]] = []
+        cur_tokens = 0
+
+        for w, b, tok_cnt in zip(words, boxes, word_token_counts):
+            if cur_words and (cur_tokens + tok_cnt) > max_tokens:
+                chunks.append((cur_words, cur_boxes))
+                cur_words = [w]
+                cur_boxes = [b]
+                cur_tokens = tok_cnt
+            else:
+                cur_words.append(w)
+                cur_boxes.append(b)
+                cur_tokens += tok_cnt
+
+        if cur_words:
+            chunks.append((cur_words, cur_boxes))
+
+        return chunks
+
     def predict_from_words(
         self,
         image: Image.Image,
@@ -315,41 +402,42 @@ class DocumentExtractorModel:
         if len(words) != len(boxes):
             raise ValueError(f"words ({len(words)}) and boxes ({len(boxes)}) must have the same length")
 
-        words = words[:512]
-        boxes = boxes[:512]
+        all_entities: List[Dict[str, Any]] = []
+        for win_words, win_boxes in self._chunk_words_and_boxes(words, boxes, max_tokens=510):
+            encoding = self.processor(
+                image,
+                win_words,
+                boxes=win_boxes,
+                return_tensors="pt",
+                truncation=True,
+                padding="max_length",
+                max_length=512,
+            )
+            word_ids = encoding.word_ids()
+            encoding_on_device = {k: v.to(self.device) for k, v in encoding.items()}
 
-        encoding = self.processor(
-            image,
-            words,
-            boxes=boxes,
-            return_tensors="pt",
-            truncation=True,
-            padding="max_length",
-            max_length=512,
-        )
-        word_ids = encoding.word_ids()
-        encoding_on_device = {k: v.to(self.device) for k, v in encoding.items()}
+            with torch.inference_mode():
+                outputs = self.model(**encoding_on_device)
 
-        with torch.inference_mode():
-            outputs = self.model(**encoding_on_device)
+            logits = outputs.logits.squeeze(0)
+            probs = torch.softmax(logits, dim=-1)
+            pred_ids_tensor = logits.argmax(dim=-1)
+            token_probs = probs.gather(1, pred_ids_tensor.unsqueeze(1)).squeeze(1).tolist()
+            pred_ids = pred_ids_tensor.tolist()
 
-        logits = outputs.logits.squeeze(0)
-        probs = torch.softmax(logits, dim=-1)
-        pred_ids_tensor = logits.argmax(dim=-1)
-        token_probs = probs.gather(1, pred_ids_tensor.unsqueeze(1)).squeeze(1).tolist()
-        pred_ids = pred_ids_tensor.tolist()
+            chunk_entities = decode_token_predictions(
+                words=win_words,
+                word_ids=word_ids,
+                pred_ids=pred_ids,
+                token_probs=token_probs,
+                id2label=self.model.config.id2label,
+            )
+            all_entities.extend(chunk_entities)
 
-        entities = decode_token_predictions(
-            words=words,
-            word_ids=word_ids,
-            pred_ids=pred_ids,
-            token_probs=token_probs,
-            id2label=self.model.config.id2label,
-        )
-        fields = aggregate_entities_to_fields(entities)
+        fields = aggregate_entities_to_fields(all_entities)
 
         return {
-            "entities": entities,
+            "entities": all_entities,
             "fields": fields,
         }
 
