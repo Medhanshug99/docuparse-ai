@@ -1,5 +1,9 @@
 const db = require('../db/connection');
 const { documentQueue } = require('../workers/queue');
+const path = require('path');
+const fs = require('fs');
+
+const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, '..', '..', '..', 'uploads');
 
 const createDocument = async (file, userId) => {
   const trx = await db.transaction();
@@ -18,11 +22,21 @@ const createDocument = async (file, userId) => {
 
     await trx.commit();
 
-    await documentQueue.add('extract', {
-      documentId: document.id,
-      jobId: jobRecord.id,
-      storageKey: file.filename
-    });
+    await documentQueue.add(
+      'extract',
+      {
+        documentId: document.id,
+        jobId: jobRecord.id,
+        storageKey: file.filename
+      },
+      {
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 2000
+        }
+      }
+    );
 
     return { documentId: document.id, jobId: jobRecord.id, status: 'queued' };
   } catch (error) {
@@ -142,10 +156,27 @@ const updateFields = async (id, userId, updates) => {
   }
 };
 
+const deleteDocument = async (id, userId) => {
+  const document = await getDocumentById(id, userId);
+  if (!document) return false;
+
+  await db('documents').where({ id, uploaded_by: userId }).del();
+
+  if (document.storage_key) {
+    const filePath = path.join(UPLOADS_DIR, document.storage_key);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+
+  return true;
+};
+
 module.exports = {
   createDocument,
   getDocuments,
   getDocumentById,
   getDocumentResult,
-  updateFields
+  updateFields,
+  deleteDocument
 };

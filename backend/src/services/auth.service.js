@@ -3,11 +3,11 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { sendVerificationEmail } = require('./email.service');
+const { JWT_SECRET } = require('../config/env');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_dev_key';
 const SALT_ROUNDS = 10;
 
-const registerUser = async ({ email, password, role }) => {
+const registerUser = async ({ email, password }) => {
   const existingUser = await db('users').where({ email }).first();
   if (existingUser) throw new Error('User already exists');
 
@@ -17,7 +17,7 @@ const registerUser = async ({ email, password, role }) => {
   const [newUser] = await db('users').insert({
     email,
     password_hash,
-    role: role || 'reviewer',
+    role: 'user',
     is_verified: true, // Auto-verify for now to allow login without email setup
     verify_token,
   }).returning(['id', 'email', 'role']);

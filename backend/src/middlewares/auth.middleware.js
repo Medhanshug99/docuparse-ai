@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_dev_key';
+const { JWT_SECRET } = require('../config/env');
 
 const authenticate = (req, res, next) => {
   const authHeader = req.headers.authorization;

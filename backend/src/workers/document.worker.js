@@ -1,4 +1,4 @@
-const { Worker } = require('bullmq');
+const { Worker, UnrecoverableError } = require('bullmq');
 const { connection } = require('./queue');
 const db = require('../db/connection');
 const axios = require('axios');
@@ -187,6 +187,12 @@ const processDocument = async (job) => {
     });
 
     await db('documents').where({ id: documentId }).update({ status: 'failed' });
+
+    // Do not retry 4xx client errors from the ML service (e.g. corrupt/invalid file);
+    // retry only on 5xx, timeouts, or network errors.
+    if (error.response && error.response.status >= 400 && error.response.status < 500) {
+      throw new UnrecoverableError(error.message);
+    }
 
     throw error;
   }
