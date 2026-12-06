@@ -63,6 +63,13 @@ Full per-label classification report: [docs/docuparse_test_report.txt](docs/docu
 - Entity-level `seqeval` report: [ml_service/evaluate_cord.py](ml_service/evaluate_cord.py)
 - `TOTAL.TOTAL_PRICE` exact-match comparison: [ml_service/evaluate_total_match.py](ml_service/evaluate_total_match.py)
 
+Run on a GPU notebook (for example Kaggle):
+
+```bash
+pip install -r ml_service/requirements.txt datasets
+python ml_service/evaluate_total_match.py
+```
+
 ---
 
 ##  Honest Limitations
