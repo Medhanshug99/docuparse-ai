@@ -1,7 +1,13 @@
 import os
 from typing import Any, Dict, List, Optional
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 import torch
+
+try:
+    import pypdfium2 as pdfium
+    HAS_PDFIUM = True
+except ImportError:
+    HAS_PDFIUM = False
 
 try:
     from transformers import LayoutLMv3ForTokenClassification, LayoutLMv3Processor
@@ -196,11 +202,47 @@ class DocumentExtractorModel:
 
         return words, boxes
 
+    def _load_image(self, file_path: str) -> Image.Image:
+        """Load an image or render the first page of a PDF to RGB PIL Image."""
+        is_pdf = file_path.lower().endswith(".pdf")
+        if not is_pdf:
+            try:
+                with open(file_path, "rb") as f:
+                    is_pdf = f.read(5) == b"%PDF-"
+            except OSError as e:
+                raise ValueError(f"Cannot read input file: {e}") from e
+
+        if is_pdf:
+            if not HAS_PDFIUM:
+                raise RuntimeError("pypdfium2 is required to process PDF files")
+            pdf = None
+            try:
+                pdf = pdfium.PdfDocument(file_path)
+                if len(pdf) == 0:
+                    raise ValueError("PDF file contains no pages")
+                page = pdf[0]
+                bitmap = page.render(scale=2.0)
+                pil_image = bitmap.to_pil().convert("RGB")
+                page.close()
+                return pil_image
+            except ValueError:
+                raise
+            except Exception as e:
+                raise ValueError(f"Invalid or corrupted PDF file: {e}") from e
+            finally:
+                if pdf is not None:
+                    pdf.close()
+
+        try:
+            return Image.open(file_path).convert("RGB")
+        except (UnidentifiedImageError, OSError) as e:
+            raise ValueError(f"Invalid or corrupted image file: {e}") from e
+
     def predict(self, image_path: str) -> Dict[str, Any]:
         if not self.is_loaded or self.model is None or self.processor is None or self.reader is None:
             raise RuntimeError(f"Model is not loaded: {self.load_error or 'unknown error'}")
 
-        image = Image.open(image_path).convert("RGB")
+        image = self._load_image(image_path)
         image = self._preprocess_image(image, max_side=1024)
 
         words, boxes = self._run_ocr(image)

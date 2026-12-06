@@ -1,8 +1,9 @@
-fastapi
-uvicorn
-python-multipart
-torch
-transformers
-Pillow
-pydantic
-easyocr
+fastapi==0.115.6
+uvicorn==0.34.0
+python-multipart==0.0.20
+torch==2.5.1
+transformers==4.47.1
+Pillow==11.0.0
+pydantic==2.10.3
+easyocr==1.7.2
+pypdfium2==4.30.0

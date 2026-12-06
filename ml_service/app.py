@@ -50,14 +50,17 @@ def predict_document(req: PredictRequest):
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Invalid base64 data: {e}")
 
+        suffix = ".pdf" if img_bytes.startswith(b"%PDF-") else ".png"
         tmp_path = None
         try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
                 tmp.write(img_bytes)
                 tmp_path = tmp.name
 
             results = model_instance.predict(tmp_path)
             return {"success": True, "data": results}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
         finally:
@@ -79,6 +82,8 @@ def predict_document(req: PredictRequest):
         try:
             results = model_instance.predict(image_path)
             return {"success": True, "data": results}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
 
