@@ -357,13 +357,15 @@ class DocumentExtractorModel:
     ) -> List[Tuple[List[str], List[List[int]]]]:
         """Split words/boxes into windows that fit within LayoutLMv3's 512-token limit."""
         tokenizer = getattr(self.processor, "tokenizer", None)
-        word_token_counts: List[int] = []
-        for w in words:
-            if tokenizer is not None:
-                count = max(1, len(tokenizer(w, add_special_tokens=False)["input_ids"]))
-            else:
-                count = 1
-            word_token_counts.append(count)
+        if tokenizer is not None and words:
+            enc = tokenizer(words, boxes=boxes, add_special_tokens=False)
+            counts = [0] * len(words)
+            for wid in enc.word_ids():
+                if wid is not None and 0 <= wid < len(counts):
+                    counts[wid] += 1
+            word_token_counts = [max(1, c) for c in counts]
+        else:
+            word_token_counts = [1] * len(words)
 
         chunks: List[Tuple[List[str], List[List[int]]]] = []
         cur_words: List[str] = []

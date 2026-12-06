@@ -129,11 +129,6 @@ def test_sort_words_reading_order_groups_lines_by_y_overlap():
 
 
 def test_predict_from_words_with_fake_model_and_chunking():
-    class FakeTokenizer:
-        def __call__(self, word, add_special_tokens=False):
-            # Pretend each word takes 300 sub-tokens so 2 words require 2 windows (>510)
-            return {"input_ids": [1] * 300}
-
     class FakeEncoding(dict):
         def __init__(self, word_ids_list):
             super().__init__(input_ids=torch.zeros((1, len(word_ids_list)), dtype=torch.long))
@@ -141,6 +136,18 @@ def test_predict_from_words_with_fake_model_and_chunking():
 
         def word_ids(self):
             return self._word_ids
+
+    class FakeTokenizer:
+        def __call__(self, words, boxes=None, add_special_tokens=False):
+            if not isinstance(words, list):
+                raise ValueError("Words must be of type List[str]")
+            if not isinstance(boxes, list) or len(boxes) != len(words):
+                raise ValueError("Boxes must be a list matching words length")
+            # Pretend each word takes 300 sub-tokens so 2 words require 2 windows (>510)
+            word_ids_list = []
+            for idx in range(len(words)):
+                word_ids_list.extend([idx] * 300)
+            return FakeEncoding(word_ids_list)
 
     class FakeProcessor:
         tokenizer = FakeTokenizer()
