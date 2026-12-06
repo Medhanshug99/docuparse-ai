@@ -76,11 +76,21 @@ python ml_service/evaluate_total_match.py
 
 ## Limitations and next steps
 
-- Receipts only: fine-tuned on CORD receipts (`nielsr/cord-layoutlmv3`), not general invoices.
-- Missing invoice fields: does not predict `invoice_number`, `invoice_date`, `vendor_name`, or `due_date`.
-- OCR bottleneck: EasyOCR lowers real-world performance to 21.1% `TOTAL.TOTAL_PRICE` exact match on the CORD test split.
-- Rare labels are weak (macro F1 0.735 vs micro F1 0.946).
-- Single-page PDFs: `pypdfium2` renders only page 0.
+### Limitations
+
+- **Receipts only**: Fine-tuned on CORD receipts (`nielsr/cord-layoutlmv3`), not general B2B invoices.
+- **OCR bottleneck**: EasyOCR lowers real accuracy to 21.1% `TOTAL.TOTAL_PRICE` exact match on the CORD test split (compared to 98.9% with given words and boxes).
+- **Rare labels are weak**: Macro F1 is 0.735 (vs. 0.946 micro F1) because rare CORD labels have only 2-7 test samples.
+- **Single training run**: Trained once with a single random seed (`42`); variance across seeds is not measured.
+- **Missing invoice fields**: Invoice number, invoice date, vendor name, and due date are not predicted by this model and are not extracted.
+- **No latency or throughput benchmark**: No end-to-end latency or throughput benchmark has been run yet.
+- **First-page PDF only**: `_load_image` in `ml_service/inference.py` uses `pypdfium2` to render only the first page (`pdf[0]` at `scale=2.0`) and rejects empty or corrupted files with HTTP 400.
+
+### Next steps
+
+- Evaluate a word-level OCR engine (for example docTR or PaddleOCR) and re-measure with `ml_service/evaluate_total_match.py`.
+- Retrain on a mix of receipts and invoices so invoice-specific fields are covered.
+- Add a latency benchmark on the deployment hardware.
 
 ## Tech stack
 
