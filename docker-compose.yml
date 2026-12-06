@@ -25,6 +25,9 @@ services:
     build: 
       context: ./ml_service
     container_name: docuparse-ml
+    environment:
+      PORT: 8000
+      MODEL_ID: ${MODEL_ID:-Medhansh123/docuparse-layoutlmv3-cord}
     ports:
       - "8000:8000"
     volumes:
