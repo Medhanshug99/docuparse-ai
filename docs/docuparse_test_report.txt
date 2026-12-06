@@ -1,0 +1,78 @@
+DocuParse AI - LayoutLMv3 fine-tuning: test report
+===================================================
+
+Model:        microsoft/layoutlmv3-base (LayoutLMv3ForTokenClassification)
+Published:    https://huggingface.co/Medhansh123/docuparse-layoutlmv3-cord
+Dataset:      nielsr/cord-layoutlmv3 (CORD receipts)
+Splits:       800 train / 100 validation / 100 test
+Labels:       61
+Training:     10 epochs, lr 2e-5, batch size 4, seed 42, fp16
+Hardware:     Kaggle Tesla T4, about 16 minutes (961 s train runtime)
+Selection:    best epoch chosen on the validation split
+Evaluation:   100-receipt test split (not used for training or epoch selection)
+Metric:       entity-level F1 via seqeval
+Runs:         one training run (single seed)
+Note:         scores use CORD's pre-extracted words and boxes (no OCR).
+              End-to-end accuracy with EasyOCR will be lower.
+
+Validation results per epoch
+----------------------------
+Epoch  ValLoss    Precision  Recall    F1
+1      2.331538   0.697879   0.765036  0.729916
+2      1.129673   0.850548   0.871692  0.860990
+3      0.699068   0.894819   0.914194  0.904403
+4      0.528255   0.936508   0.946271  0.941364
+5      0.461614   0.937252   0.946271  0.941740
+6      0.414449   0.941363   0.952686  0.946991
+7      0.399908   0.949126   0.957498  0.953293
+8      0.350042   0.957006   0.963913  0.960447
+9      0.328298   0.953175   0.963111  0.958117
+10     0.323865   0.964828   0.967923  0.966373
+
+Test split: per-label report (seqeval)
+--------------------------------------
+                          precision    recall  f1-score   support
+
+                MENU.CNT      0.973     0.964     0.969       225
+      MENU.DISCOUNTPRICE      1.000     0.500     0.667        10
+                MENU.ETC      0.000     0.000     0.000         3
+       MENU.ITEMSUBTOTAL      0.000     0.000     0.000         6
+                 MENU.NM      0.969     0.988     0.978       251
+                MENU.NUM      0.917     1.000     0.957        11
+              MENU.PRICE      0.969     0.996     0.982       248
+            MENU.SUB_CNT      0.810     1.000     0.895        17
+             MENU.SUB_NM      0.805     0.892     0.846        37
+          MENU.SUB_PRICE      1.000     0.900     0.947        20
+          MENU.UNITPRICE      0.944     0.971     0.957        69
+SUB_TOTAL.DISCOUNT_PRICE      1.000     0.857     0.923         7
+           SUB_TOTAL.ETC      0.833     0.769     0.800        13
+ SUB_TOTAL.SERVICE_PRICE      1.000     1.000     1.000        12
+SUB_TOTAL.SUBTOTAL_PRICE      0.943     0.957     0.950        69
+     SUB_TOTAL.TAX_PRICE      0.979     0.979     0.979        47
+         TOTAL.CASHPRICE      0.931     0.931     0.931        72
+       TOTAL.CHANGEPRICE      0.967     1.000     0.983        59
+   TOTAL.CREDITCARDPRICE      0.882     0.882     0.882        17
+       TOTAL.EMONEYPRICE      0.125     0.500     0.200         2
+       TOTAL.MENUQTY_CNT      0.744     1.000     0.853        29
+      TOTAL.MENUTYPE_CNT      0.000     0.000     0.000         7
+         TOTAL.TOTAL_ETC      0.000     0.000     0.000         4
+       TOTAL.TOTAL_PRICE      0.933     0.970     0.951       101
+
+               micro avg      0.939     0.952     0.946      1336
+               macro avg      0.738     0.752     0.735      1336
+            weighted avg      0.933     0.952     0.941      1336
+
+Raw metrics line
+----------------
+{'test_loss': 0.41853854060173035, 'test_precision': 0.9394387001477105, 'test_recall': 0.9520958083832335, 'test_f1': 0.9457249070631969, 'test_runtime': 5.1434, 'test_samples_per_second': 19.442, 'test_steps_per_second': 2.528}
+
+Headline numbers (use these exact terms)
+----------------------------------------
+Entity-level micro F1 on the CORD test split (100 receipts): 0.946
+  precision 0.939, recall 0.952
+Macro F1 (every label weighted equally): 0.735
+  Weak labels: MENU.ETC, MENU.ITEMSUBTOTAL, TOTAL.MENUTYPE_CNT, TOTAL.TOTAL_ETC
+  (0.000 F1, 3-7 test samples each), TOTAL.EMONEYPRICE (0.200, 2 samples).
+
+Warning seen (harmless): seqeval UndefinedMetricWarning, because the model
+never predicted a few rare labels, so their F1 was set to 0.0.
