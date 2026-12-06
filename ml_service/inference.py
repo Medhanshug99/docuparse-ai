@@ -1,7 +1,7 @@
+import os
+from typing import Any, Dict, List, Optional
 from PIL import Image
 import torch
-import os
-import json
 
 try:
     from transformers import LayoutLMv3ForTokenClassification, LayoutLMv3Processor
@@ -16,37 +16,143 @@ try:
 except ImportError:
     HAS_EASYOCR = False
 
-class DocumentExtractorModel:
-    def __init__(self):
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"Initializing ML model on {self.device}...")
-        
-        self.model_dir = os.path.join(os.path.dirname(__file__), "model_weights")
-        self.is_loaded = False
-        
-        if HAS_TRANSFORMERS and os.path.exists(os.path.join(self.model_dir, "config.json")):
-            try:
-                print(f"Loading trained model from {self.model_dir}")
-                self.processor = LayoutLMv3Processor.from_pretrained(self.model_dir, apply_ocr=False)
-                self.model = LayoutLMv3ForTokenClassification.from_pretrained(self.model_dir)
-                self.model.to(self.device)
-                self.model.eval()
-                self.is_loaded = True
-                
-                if HAS_EASYOCR:
-                    print("Initializing EasyOCR...")
-                    self.reader = easyocr.Reader(['en'], gpu=torch.cuda.is_available())
-                else:
-                    print("WARNING: easyocr not found. Real OCR will not work.")
-            except Exception as e:
-                print(f"Failed to load model: {e}")
-        else:
-            print(f"WARNING: Model weights not found in {self.model_dir} or transformers not installed.")
-            print("Falling back to mock inference mode until training is completed.")
 
-    
-    
-    
+DEFAULT_MODEL_ID = "Medhansh123/docuparse-layoutlmv3-cord"
+MODEL_SOURCE = "layoutlmv3_cord_easyocr"
+
+
+def decode_token_predictions(
+    words: List[str],
+    word_ids: List[Optional[int]],
+    pred_ids: List[int],
+    token_probs: List[float],
+    id2label: Dict[Any, str],
+) -> List[Dict[str, Any]]:
+    """Decode token-level predictions into ordered entity spans with mean softmax confidence."""
+    entities: List[Dict[str, Any]] = []
+    current_label: Optional[str] = None
+    current_word_ids: List[int] = []
+    current_probs: List[float] = []
+
+    def flush_entity() -> None:
+        nonlocal current_label, current_word_ids, current_probs
+        if current_label is not None and current_word_ids:
+            value = " ".join(words[wid] for wid in current_word_ids if 0 <= wid < len(words)).strip()
+            if value:
+                mean_conf = sum(current_probs) / len(current_probs) if current_probs else 0.0
+                entities.append({
+                    "label": current_label,
+                    "value": value,
+                    "confidence": round(float(mean_conf), 4),
+                })
+        current_label = None
+        current_word_ids = []
+        current_probs = []
+
+    for idx, word_id in enumerate(word_ids):
+        if word_id is None:
+            continue
+
+        pred_id = int(pred_ids[idx])
+        label = id2label.get(pred_id) or id2label.get(str(pred_id)) or "O"
+        prob = float(token_probs[idx])
+
+        if label == "O":
+            flush_entity()
+            continue
+
+        is_bio_begin = label.startswith("B-")
+        is_bio_inside = label.startswith("I-")
+        clean_label = label[2:] if (is_bio_begin or is_bio_inside) else label
+
+        if is_bio_begin:
+            flush_entity()
+            current_label = clean_label
+            current_word_ids = [word_id]
+            current_probs = [prob]
+        elif is_bio_inside:
+            if current_label == clean_label:
+                if word_id not in current_word_ids:
+                    current_word_ids.append(word_id)
+                current_probs.append(prob)
+            else:
+                flush_entity()
+                current_label = clean_label
+                current_word_ids = [word_id]
+                current_probs = [prob]
+        else:
+            # Plain label schema without B-/I- prefixes (e.g., CORD labels directly)
+            if current_label == clean_label:
+                if word_id not in current_word_ids:
+                    current_word_ids.append(word_id)
+                current_probs.append(prob)
+            else:
+                flush_entity()
+                current_label = clean_label
+                current_word_ids = [word_id]
+                current_probs = [prob]
+
+    flush_entity()
+    return entities
+
+
+def aggregate_entities_to_fields(entities: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Aggregate ordered entity spans into a label-keyed summary dict."""
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for ent in entities:
+        grouped.setdefault(ent["label"], []).append(ent)
+
+    fields: Dict[str, Dict[str, Any]] = {}
+    for label, items in grouped.items():
+        if len(items) == 1:
+            value: Any = items[0]["value"]
+        else:
+            value = [item["value"] for item in items]
+        mean_conf = sum(item["confidence"] for item in items) / len(items)
+        fields[label] = {
+            "value": value,
+            "confidence": round(float(mean_conf), 4),
+            "source": MODEL_SOURCE,
+        }
+    return fields
+
+
+class DocumentExtractorModel:
+    def __init__(self, model_id: Optional[str] = None):
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.model_id = model_id or os.environ.get("MODEL_ID", DEFAULT_MODEL_ID)
+        self.is_loaded = False
+        self.load_error: Optional[str] = None
+        self.processor = None
+        self.model = None
+        self.reader = None
+
+        if not HAS_TRANSFORMERS:
+            self.load_error = "transformers package is not installed"
+            print(f"ERROR: {self.load_error}")
+            return
+
+        if not HAS_EASYOCR:
+            self.load_error = "easyocr package is not installed"
+            print(f"ERROR: {self.load_error}")
+            return
+
+        try:
+            print(f"Loading model '{self.model_id}' on {self.device}...")
+            self.processor = LayoutLMv3Processor.from_pretrained(self.model_id, apply_ocr=False)
+            self.model = LayoutLMv3ForTokenClassification.from_pretrained(self.model_id)
+            self.model.to(self.device)
+            self.model.eval()
+
+            print("Initializing EasyOCR...")
+            self.reader = easyocr.Reader(["en"], gpu=torch.cuda.is_available())
+            self.is_loaded = True
+            print(f"Model '{self.model_id}' loaded successfully.")
+        except Exception as e:
+            self.load_error = str(e)
+            self.is_loaded = False
+            print(f"ERROR: Failed to load model '{self.model_id}': {e}")
+
     def _preprocess_image(self, image: Image.Image, max_side: int = 1024) -> Image.Image:
         w, h = image.size
         if max(w, h) > max_side:
@@ -54,162 +160,90 @@ class DocumentExtractorModel:
             new_w = int(w * scale)
             new_h = int(h * scale)
             image = image.resize((new_w, new_h), Image.LANCZOS)
-            print(f"  Resized image: ({w}x{h}) -> ({new_w}x{new_h})")
         return image
 
-    def predict(self, image_path: str):
+    def _run_ocr(self, image: Image.Image):
+        ocr_results = self.reader.readtext(
+            np.array(image),
+            detail=1,
+            paragraph=False,
+            batch_size=8,
+            workers=0,
+        )
+
+        words: List[str] = []
+        boxes: List[List[int]] = []
+        width, height = image.size
+
+        for (bbox, text, prob) in ocr_results:
+            if prob < 0.3 or not str(text).strip():
+                continue
+            words.append(str(text).strip())
+            xs = [p[0] for p in bbox]
+            ys = [p[1] for p in bbox]
+            x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+
+            x0 = max(0, min(1000, int(1000 * (x0 / width))))
+            y0 = max(0, min(1000, int(1000 * (y0 / height))))
+            x1 = max(0, min(1000, int(1000 * (x1 / width))))
+            y1 = max(0, min(1000, int(1000 * (y1 / height))))
+            if x1 < x0:
+                x1 = x0
+            if y1 < y0:
+                y1 = y0
+
+            boxes.append([x0, y0, x1, y1])
+
+        return words, boxes
+
+    def predict(self, image_path: str) -> Dict[str, Any]:
+        if not self.is_loaded or self.model is None or self.processor is None or self.reader is None:
+            raise RuntimeError(f"Model is not loaded: {self.load_error or 'unknown error'}")
+
         image = Image.open(image_path).convert("RGB")
-        print(f"Running ML inference on {image_path} | original size: {image.size}")
-
-        
         image = self._preprocess_image(image, max_side=1024)
-        
-        if self.is_loaded and HAS_EASYOCR:
-            print("Extracting text via EasyOCR...")
-            
-            
-            
-            ocr_results = self.reader.readtext(
-                np.array(image),
-                detail=1,
-                paragraph=False,
-                batch_size=8,
-                workers=0,
-            )
-            
-            words = []
-            boxes = []
-            width, height = image.size
-            
-            for (bbox, text, prob) in ocr_results:
-                
-                if prob < 0.3:
-                    continue
-                words.append(text)
-                xs = [p[0] for p in bbox]
-                ys = [p[1] for p in bbox]
-                x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-                
-                x0 = int(1000 * (x0 / width))
-                y0 = int(1000 * (y0 / height))
-                x1 = int(1000 * (x1 / width))
-                y1 = int(1000 * (y1 / height))
-                
-                x0 = max(0, min(1000, x0))
-                y0 = max(0, min(1000, y0))
-                x1 = max(0, min(1000, x1))
-                y1 = max(0, min(1000, y1))
-                if x1 < x0: x1 = x0
-                if y1 < y0: y1 = y0
-                
-                boxes.append([x0, y0, x1, y1])
 
-            if not words:
-                print("No text found.")
-                words = ["dummy"]
-                boxes = [[0, 0, 1000, 1000]]
-            
-            
-            words = words[:512]
-            boxes = boxes[:512]
+        words, boxes = self._run_ocr(image)
+        if not words:
+            return {"entities": [], "fields": {}}
 
-            encoding = self.processor(
-                image, 
-                words, 
-                boxes=boxes, 
-                return_tensors="pt",
-                truncation=True,
-                padding="max_length",
-                max_length=512
-            ).to(self.device)
-            
-            
-            with torch.inference_mode():
-                outputs = self.model(**encoding)
-            
-            predictions = outputs.logits.argmax(-1).squeeze().tolist()
-            word_ids = encoding.word_ids()
+        words = words[:512]
+        boxes = boxes[:512]
 
-            id2label = self.model.config.id2label
-            extracted_data = {}
-            
-            current_label = None
-            current_words = []
-            last_word_id = -1
-            
-            for idx, word_id in enumerate(word_ids):
-                if word_id is None:
-                    continue
-                
-                
-                pred_val = predictions[idx] if isinstance(predictions, list) else predictions
-                label = id2label[pred_val]
-                
-                if label == "O":
-                    if current_label is not None:
-                        if current_label not in extracted_data:
-                            extracted_data[current_label] = []
-                        extracted_data[current_label].append(" ".join(current_words))
-                        current_label = None
-                        current_words = []
-                    continue
-                
-                clean_label = label[2:] if len(label) > 2 else label
-                word_text = words[word_id]
-                
-                if label.startswith("B-"):
-                    if current_label is not None:
-                        if current_label not in extracted_data:
-                            extracted_data[current_label] = []
-                        extracted_data[current_label].append(" ".join(current_words))
-                    current_label = clean_label
-                    current_words = [word_text]
-                    last_word_id = word_id
-                elif label.startswith("I-"):
-                    if current_label == clean_label:
-                        if word_id != last_word_id:
-                            current_words.append(word_text)
-                            last_word_id = word_id
-                    else:
-                        if current_label is not None:
-                            if current_label not in extracted_data:
-                                extracted_data[current_label] = []
-                            extracted_data[current_label].append(" ".join(current_words))
-                        current_label = clean_label
-                        current_words = [word_text]
-                        last_word_id = word_id
-            
-            if current_label is not None:
-                if current_label not in extracted_data:
-                    extracted_data[current_label] = []
-                extracted_data[current_label].append(" ".join(current_words))
-            
-            final_output = {}
-            for k, v in extracted_data.items():
-                final_output[k.lower()] = {
-                    "value": v,
-                    "confidence": 0.95,
-                    "source": "pytorch_layoutlm_easyocr"
-                }
-                
-            
-            if not final_output:
-                final_output["raw_text"] = {
-                    "value": " ".join(words),
-                    "confidence": 0.5,
-                    "source": "easyocr_fallback"
-                }
-            
-            return final_output
-            
-        else:
-            return {
-                "invoice_number": {"value": "ML-INV-9999", "confidence": 0.95, "source": "mock"},
-                "invoice_date": {"value": "2026-10-15", "confidence": 0.98, "source": "mock"},
-                "vendor_name": {"value": "Deep Learning Corp", "confidence": 0.88, "source": "mock"},
-                "subtotal": {"value": 5000.00, "confidence": 0.92, "source": "mock"},
-                "tax": {"value": 500.00, "confidence": 0.90, "source": "mock"},
-                "total_amount": {"value": 5500.00, "confidence": 0.94, "source": "mock"}
-            }
+        encoding = self.processor(
+            image,
+            words,
+            boxes=boxes,
+            return_tensors="pt",
+            truncation=True,
+            padding="max_length",
+            max_length=512,
+        )
+        word_ids = encoding.word_ids()
+        encoding_on_device = {k: v.to(self.device) for k, v in encoding.items()}
+
+        with torch.inference_mode():
+            outputs = self.model(**encoding_on_device)
+
+        logits = outputs.logits.squeeze(0)
+        probs = torch.softmax(logits, dim=-1)
+        pred_ids_tensor = logits.argmax(dim=-1)
+        token_probs = probs.gather(1, pred_ids_tensor.unsqueeze(1)).squeeze(1).tolist()
+        pred_ids = pred_ids_tensor.tolist()
+
+        entities = decode_token_predictions(
+            words=words,
+            word_ids=word_ids,
+            pred_ids=pred_ids,
+            token_probs=token_probs,
+            id2label=self.model.config.id2label,
+        )
+        fields = aggregate_entities_to_fields(entities)
+
+        return {
+            "entities": entities,
+            "fields": fields,
+        }
+
 
 model_instance = DocumentExtractorModel()

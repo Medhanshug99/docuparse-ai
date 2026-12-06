@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional
 import base64
@@ -11,7 +12,7 @@ app = FastAPI(title="DocuParse ML Inference Service")
 
 
 class PredictRequest(BaseModel):
-    # Production: base64-encoded image bytes (works across any network boundary)
+    # Production: base64-encoded image/PDF bytes (works across any network boundary)
     image_base64: Optional[str] = None
     # Local dev only: file path (only works when ML service shares filesystem with backend)
     image_path: Optional[str] = None
@@ -19,13 +20,31 @@ class PredictRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "device": str(model_instance.device)}
+    if not model_instance.is_loaded:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "detail": model_instance.load_error or "Model not loaded",
+                "device": str(model_instance.device),
+            },
+        )
+    return {
+        "status": "ok",
+        "model_id": model_instance.model_id,
+        "device": str(model_instance.device),
+    }
 
 
 @app.post("/predict")
 def predict_document(req: PredictRequest):
+    if not model_instance.is_loaded:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Model not loaded: {model_instance.load_error or 'unavailable'}",
+        )
+
     if req.image_base64:
-        # Decode base64 → write to a temp file → run inference → cleanup
         try:
             img_bytes = base64.b64decode(req.image_base64)
         except Exception as e:
@@ -46,7 +65,6 @@ def predict_document(req: PredictRequest):
                 os.unlink(tmp_path)
 
     elif req.image_path:
-        # Local-dev fallback: resolve the path and run inference
         image_path = req.image_path
         if not os.path.exists(image_path):
             filename = os.path.basename(image_path)
@@ -73,5 +91,5 @@ def predict_document(req: PredictRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.environ.get("PORT", 7860))  # 7860 = Hugging Face Spaces default
+    port = int(os.environ.get("PORT", 7860))
     uvicorn.run(app, host="0.0.0.0", port=port)
