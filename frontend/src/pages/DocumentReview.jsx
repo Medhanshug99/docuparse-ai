@@ -10,21 +10,18 @@ import { format } from 'date-fns';
 import * as XLSX from 'xlsx';
 
 const ORDERED_FIELDS = [
-  'invoice_number', 'invoice_date', 'due_date', 'vendor_name',
-  'vendor_address', 'bill_to', 'subtotal', 'tax', 'discount', 'total_amount'
+  'subtotal', 'tax', 'discount', 'total_amount'
 ];
 
 const FIELD_LABELS = {
-  invoice_number: 'Invoice Number',
-  invoice_date:   'Invoice Date',
-  due_date:       'Due Date',
-  vendor_name:    'Vendor Name',
-  vendor_address: 'Vendor Address',
-  bill_to:        'Bill To',
-  subtotal:       'Subtotal',
-  tax:            'Tax',
-  discount:       'Discount',
-  total_amount:   'Total Amount',
+  subtotal:         'Subtotal',
+  tax:              'Tax',
+  discount:         'Discount',
+  total_amount:     'Total Amount',
+  service_charge:   'Service Charge',
+  cash_paid:        'Cash Paid',
+  change_due:       'Change Due',
+  credit_card_paid: 'Credit Card Paid',
 };
 
 const VSTATUS_STYLES = {
@@ -274,6 +271,32 @@ const DocumentReview = () => {
                 </div>
               );
             })}
+
+            {Array.isArray(document.line_items) && document.line_items.length > 0 && (
+              <div className="border rounded-xl p-4 bg-white border-slate-200">
+                <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-3">Line Items</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500 uppercase">
+                      <tr>
+                        <th className="py-2 pr-2 font-bold">Description</th>
+                        <th className="py-2 px-2 font-bold text-right">Qty</th>
+                        <th className="py-2 pl-2 font-bold text-right">Price</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-800">
+                      {document.line_items.map((item, idx) => (
+                        <tr key={item.id || idx}>
+                          <td className="py-2 pr-2 font-medium">{item.description || '—'}</td>
+                          <td className="py-2 px-2 text-right">{item.quantity ?? '—'}</td>
+                          <td className="py-2 pl-2 text-right font-semibold">{item.line_total ?? item.unit_price ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
 
           {hasEdits && (

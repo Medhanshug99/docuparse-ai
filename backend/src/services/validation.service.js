@@ -1,11 +1,9 @@
 const CONFIDENCE_THRESHOLD = 0.80;
 
-const REQUIRED_FIELDS = [
-  'invoice_number',
-  'invoice_date',
-  'vendor_name',
-  'total_amount'
-];
+// The CORD-trained LayoutLMv3 model extracts receipt totals and line items,
+// and does NOT predict invoice_number, invoice_date, vendor_name, or due_date.
+// Only total_amount is required; missing merchant/invoice fields are never fabricated.
+const REQUIRED_FIELDS = ['total_amount'];
 
 const parseNumeric = (value) => {
   if (value === null || value === undefined) return null;
@@ -42,6 +40,7 @@ const validateFields = (fields) => {
     }
   }
 
+  // Apply date format checks only if those fields are present
   const dateFields = ['invoice_date', 'due_date'];
   for (const df of dateFields) {
     if (fields[df] && fields[df].value) {
@@ -79,4 +78,4 @@ const validateFields = (fields) => {
   return { fieldValidation, flags, needsReview };
 };
 
-module.exports = { validateFields, CONFIDENCE_THRESHOLD };
+module.exports = { validateFields, CONFIDENCE_THRESHOLD, REQUIRED_FIELDS };

@@ -1,0 +1,23 @@
+{
+  "_comment": "Single source of truth mapping CORD-v2 entity labels to DocuParse fields. Note: CORD does not predict merchant/vendor_name, invoice_number, invoice_date, or due_date.",
+  "field_map": {
+    "TOTAL.TOTAL_PRICE": "total_amount",
+    "SUB_TOTAL.SUBTOTAL_PRICE": "subtotal",
+    "SUB_TOTAL.TAX_PRICE": "tax",
+    "SUB_TOTAL.DISCOUNT_PRICE": "discount",
+    "SUB_TOTAL.SERVICE_PRICE": "service_charge",
+    "SUB_TOTAL.OTHERSVC_PRICE": "other_service_charge",
+    "TOTAL.CASHPRICE": "cash_paid",
+    "TOTAL.CHANGEPRICE": "change_due",
+    "TOTAL.CREDITCARDPRICE": "credit_card_paid",
+    "TOTAL.EMONEYPRICE": "emoney_paid",
+    "TOTAL.MENUQTY_CNT": "total_quantity",
+    "TOTAL.MENUTYPE_CNT": "total_item_types"
+  },
+  "line_item_labels": {
+    "MENU.NM": "description",
+    "MENU.CNT": "quantity",
+    "MENU.PRICE": "line_total",
+    "MENU.UNITPRICE": "unit_price"
+  }
+}
