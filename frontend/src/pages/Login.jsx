@@ -48,14 +48,14 @@ const Login = () => {
             Transform unstructured documents into structured data.
           </h1>
           <p className="text-brand-200 text-lg leading-relaxed mb-12">
-            Our AI-powered pipeline processes invoices, receipts, and complex forms with unparalleled precision, reducing manual entry by 99%.
+            Our AI-powered pipeline extracts structured totals and line items from receipts with token-level confidence scoring and human review.
           </p>
 
           <div className="flex flex-col gap-6">
             {[
-              { n: '99.9%', label: 'Data extraction accuracy' },
-              { n: '< 1.5s', label: 'Average processing time' },
-              { n: '100+', label: 'Native layout integrations' },
+              { n: 'LayoutLMv3', label: 'Fine-tuned on CORD receipt dataset' },
+              { n: 'Async Queue', label: 'BullMQ + Redis background processing' },
+              { n: 'JSON / XLSX', label: 'Validated structured export' },
             ].map(stat => (
               <div key={stat.n} className="flex items-center gap-4">
                 <div className="w-24 font-display font-black text-2xl text-brand-400">{stat.n}</div>

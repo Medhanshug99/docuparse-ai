@@ -235,14 +235,14 @@ const LeftPanel = () => (
         Extract data from any document — instantly.
       </h1>
       <p className="text-brand-200 text-lg leading-relaxed mb-12">
-        Our AI-powered pipeline reads invoices, receipts, and forms with enterprise-grade accuracy, even from noisy scans.
+        Our AI-powered pipeline extracts receipt totals, taxes, and line items with per-field confidence scoring and human-in-the-loop review.
       </p>
 
       <div className="flex flex-col gap-6">
         {[
-          { n: '99.9%', label: 'Extraction accuracy' },
-          { n: '< 1.5s',  label: 'Avg. processing time' },
-          { n: '100+',   label: 'Document layouts supported' },
+          { n: 'LayoutLMv3', label: 'Fine-tuned on CORD receipts' },
+          { n: 'EasyOCR',    label: 'Word & bounding-box detection' },
+          { n: 'JSON / XLSX', label: 'Structured data export' },
         ].map(stat => (
           <div key={stat.n} className="flex items-center gap-4">
             <div className="w-24 font-display font-black text-2xl text-brand-400">{stat.n}</div>
