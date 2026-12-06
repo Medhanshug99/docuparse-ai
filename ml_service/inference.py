@@ -133,6 +133,10 @@ class DocumentExtractorModel:
         self.model = None
         self.reader = None
 
+        if os.environ.get("SKIP_MODEL_LOAD") == "1":
+            self.load_error = "Model loading skipped (SKIP_MODEL_LOAD=1)"
+            return
+
         if not HAS_TRANSFORMERS:
             self.load_error = "transformers package is not installed"
             print(f"ERROR: {self.load_error}")
