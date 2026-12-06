@@ -34,6 +34,20 @@ def test_decode_bio_entities_with_real_confidence():
     assert entities[3] == {"label": "TOTAL.TOTAL_PRICE", "value": "$9.50", "confidence": 0.96}
 
 
+def test_word_split_into_three_subtokens_yields_one_entity():
+    words = ["Cappuccino"]
+    # Single word (word_id=0) split into 3 sub-tokens, all predicting B-MENU.NM
+    word_ids = [None, 0, 0, 0, None]
+    id2label = {0: "O", 1: "B-MENU.NM"}
+    pred_ids = [0, 1, 1, 1, 0]
+    token_probs = [0.99, 0.90, 0.80, 0.70, 0.99]
+
+    entities = decode_token_predictions(words, word_ids, pred_ids, token_probs, id2label)
+
+    assert len(entities) == 1
+    assert entities[0] == {"label": "MENU.NM", "value": "Cappuccino", "confidence": 0.8}
+
+
 def test_decode_plain_labels_without_bio_prefix():
     words = ["Sub", "Total", "10.00"]
     word_ids = [None, 0, 1, 2, None]

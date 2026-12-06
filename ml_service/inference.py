@@ -34,34 +34,61 @@ def decode_token_predictions(
     token_probs: List[float],
     id2label: Dict[Any, str],
 ) -> List[Dict[str, Any]]:
-    """Decode token-level predictions into ordered entity spans with mean softmax confidence."""
+    """Aggregate sub-token predictions per word, then merge consecutive words into entities."""
+    # Step 1: Aggregate token predictions per word_id
+    # Use the first sub-token's predicted label and the mean softmax probability over all sub-tokens.
+    word_preds: List[Dict[str, Any]] = []
+    word_buckets: Dict[int, Dict[str, Any]] = {}
+    word_order: List[int] = []
+
+    for idx, word_id in enumerate(word_ids):
+        if word_id is None or not (0 <= word_id < len(words)):
+            continue
+
+        pred_id = int(pred_ids[idx])
+        label = id2label.get(pred_id) or id2label.get(str(pred_id)) or "O"
+        prob = float(token_probs[idx])
+
+        if word_id not in word_buckets:
+            word_buckets[word_id] = {"label": label, "probs": [prob]}
+            word_order.append(word_id)
+        else:
+            word_buckets[word_id]["probs"].append(prob)
+
+    for wid in word_order:
+        bucket = word_buckets[wid]
+        probs = bucket["probs"]
+        word_preds.append({
+            "word": words[wid],
+            "label": bucket["label"],
+            "confidence": sum(probs) / len(probs),
+        })
+
+    # Step 2: Merge consecutive words with the same entity label
     entities: List[Dict[str, Any]] = []
     current_label: Optional[str] = None
-    current_word_ids: List[int] = []
-    current_probs: List[float] = []
+    current_words: List[str] = []
+    current_confs: List[float] = []
 
     def flush_entity() -> None:
-        nonlocal current_label, current_word_ids, current_probs
-        if current_label is not None and current_word_ids:
-            value = " ".join(words[wid] for wid in current_word_ids if 0 <= wid < len(words)).strip()
+        nonlocal current_label, current_words, current_confs
+        if current_label is not None and current_words:
+            value = " ".join(current_words).strip()
             if value:
-                mean_conf = sum(current_probs) / len(current_probs) if current_probs else 0.0
+                mean_conf = sum(current_confs) / len(current_confs)
                 entities.append({
                     "label": current_label,
                     "value": value,
                     "confidence": round(float(mean_conf), 4),
                 })
         current_label = None
-        current_word_ids = []
-        current_probs = []
+        current_words = []
+        current_confs = []
 
-    for idx, word_id in enumerate(word_ids):
-        if word_id is None:
-            continue
-
-        pred_id = int(pred_ids[idx])
-        label = id2label.get(pred_id) or id2label.get(str(pred_id)) or "O"
-        prob = float(token_probs[idx])
+    for wp in word_preds:
+        label = wp["label"]
+        word_text = wp["word"]
+        word_conf = wp["confidence"]
 
         if label == "O":
             flush_entity()
@@ -74,29 +101,26 @@ def decode_token_predictions(
         if is_bio_begin:
             flush_entity()
             current_label = clean_label
-            current_word_ids = [word_id]
-            current_probs = [prob]
+            current_words = [word_text]
+            current_confs = [word_conf]
         elif is_bio_inside:
             if current_label == clean_label:
-                if word_id not in current_word_ids:
-                    current_word_ids.append(word_id)
-                current_probs.append(prob)
+                current_words.append(word_text)
+                current_confs.append(word_conf)
             else:
                 flush_entity()
                 current_label = clean_label
-                current_word_ids = [word_id]
-                current_probs = [prob]
+                current_words = [word_text]
+                current_confs = [word_conf]
         else:
-            # Plain label schema without B-/I- prefixes (e.g., CORD labels directly)
             if current_label == clean_label:
-                if word_id not in current_word_ids:
-                    current_word_ids.append(word_id)
-                current_probs.append(prob)
+                current_words.append(word_text)
+                current_confs.append(word_conf)
             else:
                 flush_entity()
                 current_label = clean_label
-                current_word_ids = [word_id]
-                current_probs = [prob]
+                current_words = [word_text]
+                current_confs = [word_conf]
 
     flush_entity()
     return entities
