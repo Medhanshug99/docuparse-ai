@@ -299,16 +299,21 @@ class DocumentExtractorModel:
         except (UnidentifiedImageError, OSError) as e:
             raise ValueError(f"Invalid or corrupted image file: {e}") from e
 
-    def predict(self, image_path: str) -> Dict[str, Any]:
-        if not self.is_loaded or self.model is None or self.processor is None or self.reader is None:
+    def predict_from_words(
+        self,
+        image: Image.Image,
+        words: List[str],
+        boxes: List[List[int]],
+    ) -> Dict[str, Any]:
+        """Run LayoutLMv3 inference on an RGB image with pre-extracted 0-1000 [x0,y0,x1,y1] word boxes."""
+        if not self.is_loaded or self.model is None or self.processor is None:
             raise RuntimeError(f"Model is not loaded: {self.load_error or 'unknown error'}")
 
-        image = self._load_image(image_path)
-        image = self._preprocess_image(image, max_side=1024)
-
-        words, boxes = self._run_ocr(image)
         if not words:
             return {"entities": [], "fields": {}}
+
+        if len(words) != len(boxes):
+            raise ValueError(f"words ({len(words)}) and boxes ({len(boxes)}) must have the same length")
 
         words = words[:512]
         boxes = boxes[:512]
@@ -347,6 +352,16 @@ class DocumentExtractorModel:
             "entities": entities,
             "fields": fields,
         }
+
+    def predict(self, image_path: str) -> Dict[str, Any]:
+        if not self.is_loaded or self.model is None or self.processor is None or self.reader is None:
+            raise RuntimeError(f"Model is not loaded: {self.load_error or 'unknown error'}")
+
+        image = self._load_image(image_path)
+        image = self._preprocess_image(image, max_side=1024)
+
+        words, boxes = self._run_ocr(image)
+        return self.predict_from_words(image, words, boxes)
 
 
 model_instance = DocumentExtractorModel()
