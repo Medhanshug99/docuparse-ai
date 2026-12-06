@@ -1,4 +1,4 @@
-# 🤖 DocuParse AI
+#  DocuParse AI
 
 > **Intelligent Receipt & Document Data Extraction Platform** — Upload receipts (PDF, PNG, JPG), extract structured totals and line items with LayoutLMv3 + EasyOCR, and review/export in JSON or Excel.
 
@@ -11,7 +11,7 @@
 
 ---
 
-## 📌 Architecture
+##  Architecture
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
 
 ---
 
-## 📊 Model Evaluation (CORD Test Split)
+##  Model Evaluation (CORD Test Split)
 
 The ML service loads [`Medhansh123/docuparse-layoutlmv3-cord`](https://huggingface.co/Medhansh123/docuparse-layoutlmv3-cord) (`microsoft/layoutlmv3-base` fine-tuned on `nielsr/cord-layoutlmv3`, 61 CORD labels) from the Hugging Face Hub.
 
@@ -40,7 +40,7 @@ The ML service loads [`Medhansh123/docuparse-layoutlmv3-cord`](https://huggingfa
 
 ---
 
-## ⚠️ Honest Limitations
+##  Honest Limitations
 
 - **Receipts only**: The model is fine-tuned on CORD receipts (`nielsr/cord-layoutlmv3`), not general B2B invoices.
 - **No merchant or invoice ID extraction**: This model does **not** predict `vendor_name`, `invoice_number`, `invoice_date`, or `due_date`. Those fields are not fabricated.
@@ -50,7 +50,7 @@ The ML service loads [`Medhansh123/docuparse-layoutlmv3-cord`](https://huggingfa
 
 ---
 
-## 🧱 Tech Stack
+##  Tech Stack
 
 - **Frontend**: React 19, Vite 8, TailwindCSS 3, TanStack Query v5, React Router v7, Axios, SheetJS (`xlsx`)
 - **Backend**: Node.js, Express 5, Knex.js, PostgreSQL 15, BullMQ, Redis 7, JWT + Bcrypt, Multer, Zod
@@ -58,7 +58,7 @@ The ML service loads [`Medhansh123/docuparse-layoutlmv3-cord`](https://huggingfa
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 - [Node.js 20+](https://nodejs.org/) (CI uses Node 22)
@@ -96,7 +96,7 @@ npm run dev
 
 ---
 
-## 🧪 Tests
+##  Tests
 
 - **Backend unit tests** (mocked DB/Redis): `npm test --workspace=backend`
 - **ML unit tests** (offline, `SKIP_MODEL_LOAD=1`): `SKIP_MODEL_LOAD=1 pytest ml_service/tests -v`
