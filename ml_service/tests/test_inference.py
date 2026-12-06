@@ -1,6 +1,9 @@
 import json
 import os
 import sys
+from types import SimpleNamespace
+from PIL import Image
+import torch
 
 os.environ["SKIP_MODEL_LOAD"] = "1"
 ML_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -8,8 +11,10 @@ if ML_SERVICE_DIR not in sys.path:
     sys.path.insert(0, ML_SERVICE_DIR)
 
 from inference import (
+    DocumentExtractorModel,
     aggregate_entities_to_fields,
     decode_token_predictions,
+    sort_words_reading_order,
     split_ocr_segment_to_words,
 )
 
@@ -105,3 +110,73 @@ def test_split_ocr_segment_to_words_proportional_boxes():
         [0, 100, 200, 150],
         [200, 100, 600, 150],
     ]
+
+
+def test_sort_words_reading_order_groups_lines_by_y_overlap():
+    # Line 1 has slight vertical jitter (y=100..140 and y=106..144) and reversed x order.
+    # Line 2 is below at y=200..240.
+    words = ["$9.50", "Total", "Latte", "Iced"]
+    boxes = [
+        [500, 200, 650, 240],  # "$9.50" (line 2, right)
+        [100, 205, 220, 242],  # "Total" (line 2, left)
+        [250, 106, 400, 144],  # "Latte" (line 1, right)
+        [100, 100, 220, 140],  # "Iced"  (line 1, left)
+    ]
+
+    sorted_words, sorted_boxes = sort_words_reading_order(words, boxes)
+    assert sorted_words == ["Iced", "Latte", "Total", "$9.50"]
+    assert sorted_boxes[0][0] == 100 and sorted_boxes[1][0] == 250
+
+
+def test_predict_from_words_with_fake_model_and_chunking():
+    class FakeTokenizer:
+        def __call__(self, word, add_special_tokens=False):
+            # Pretend each word takes 300 sub-tokens so 2 words require 2 windows (>510)
+            return {"input_ids": [1] * 300}
+
+    class FakeEncoding(dict):
+        def __init__(self, word_ids_list):
+            super().__init__(input_ids=torch.zeros((1, len(word_ids_list)), dtype=torch.long))
+            self._word_ids = word_ids_list
+
+        def word_ids(self):
+            return self._word_ids
+
+    class FakeProcessor:
+        tokenizer = FakeTokenizer()
+
+        def __call__(self, image, words, boxes, return_tensors, truncation, padding, max_length):
+            # 1 token per word in this chunk
+            return FakeEncoding([None] + list(range(len(words))) + [None])
+
+    class FakeModel:
+        config = SimpleNamespace(id2label={0: "O", 1: "B-TOTAL.TOTAL_PRICE"})
+
+        def __call__(self, **kwargs):
+            seq_len = kwargs["input_ids"].shape[1]
+            logits = torch.zeros((1, seq_len, 2), dtype=torch.float32)
+            # Predict class 0 ("O") on first chunk, class 1 ("B-TOTAL.TOTAL_PRICE") if word is "$12.00"
+            logits[0, :, 0] = 5.0
+            if getattr(self, "call_count", 0) == 1:
+                logits[0, 1, 0] = 0.0
+                logits[0, 1, 1] = 5.0
+            self.call_count = getattr(self, "call_count", 0) + 1
+            return SimpleNamespace(logits=logits)
+
+    extractor = DocumentExtractorModel()
+    extractor.is_loaded = True
+    extractor.processor = FakeProcessor()
+    extractor.model = FakeModel()
+
+    img = Image.new("RGB", (100, 100), color="white")
+    result = extractor.predict_from_words(
+        img,
+        words=["Header", "$12.00"],
+        boxes=[[10, 10, 50, 20], [10, 900, 50, 920]],
+    )
+
+    assert len(result["entities"]) == 1
+    assert result["entities"][0]["label"] == "TOTAL.TOTAL_PRICE"
+    assert result["entities"][0]["value"] == "$12.00"
+    assert result["fields"]["TOTAL.TOTAL_PRICE"]["value"] == "$12.00"
+    assert result["fields"]["TOTAL.TOTAL_PRICE"]["confidence"] > 0.98
