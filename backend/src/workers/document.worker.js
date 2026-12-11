@@ -132,6 +132,7 @@ const processDocument = async (job) => {
       throw new Error('ML Service failed to process document');
     }
 
+    const inferenceMode = mlResponse.data.inference_mode || 'unknown';
     const { scalarFields, lineItems } = mapCordOutput(mlResponse.data.data);
     const { fieldValidation, flags, needsReview } = validateFields(scalarFields);
 
@@ -176,7 +177,7 @@ const processDocument = async (job) => {
 
     await db('documents').where({ id: documentId }).update({ status: finalStatus });
 
-    console.log(`Processed document ${documentId} -> ${finalStatus} [flags: ${flags.join(', ') || 'none'}]`);
+    console.log(`Processed document ${documentId} -> ${finalStatus} [inference_mode: ${inferenceMode}, flags: ${flags.join(', ') || 'none'}]`);
   } catch (error) {
     console.error(`Failed to process document ${documentId}:`, error.message);
 
