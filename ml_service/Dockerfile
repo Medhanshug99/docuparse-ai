@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -9,13 +9,29 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Hugging Face Spaces requires running as a non-root user (UID 1000)
-RUN useradd -m -u 1000 user
-USER user
-ENV PATH="/home/user/.local/bin:$PATH"
+RUN useradd -m -u 1000 user \
+    && mkdir -p /app /home/user/.cache/huggingface /home/user/.cache/torch /home/user/.EasyOCR \
+    && chown -R user:user /app /home/user
 
-# Install Python dependencies
+USER user
+ENV HOME=/home/user
+ENV PATH="/home/user/.local/bin:$PATH"
+ENV HF_HOME=/home/user/.cache/huggingface
+ENV TORCH_HOME=/home/user/.cache/torch
+ENV EASYOCR_MODULE_PATH=/home/user/.EasyOCR
+
+# Install CPU-only PyTorch (no torchaudio) and pinned dependencies
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
 COPY --chown=user requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Build-time sanity check for CPU-only torch
+RUN python -c "import torch; print('torch:', torch.__version__, 'cuda:', torch.cuda.is_available())"
+
+# Pre-download Hugging Face model and EasyOCR weights into /home/user caches
+ARG MODEL_ID=Medhansh123/docuparse-layoutlmv3-cord
+ENV MODEL_ID=${MODEL_ID}
+RUN python -c "from transformers import LayoutLMv3ForTokenClassification, LayoutLMv3Processor; import easyocr; LayoutLMv3Processor.from_pretrained('${MODEL_ID}', apply_ocr=False); LayoutLMv3ForTokenClassification.from_pretrained('${MODEL_ID}'); easyocr.Reader(['en'], gpu=False)"
 
 # Copy source code
 COPY --chown=user . .
