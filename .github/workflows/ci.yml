@@ -43,7 +43,7 @@ jobs:
       - name: Install ML test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest Pillow torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+          pip install pytest Pillow fastapi torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
 
       - name: Run ml_service unit tests
         env:

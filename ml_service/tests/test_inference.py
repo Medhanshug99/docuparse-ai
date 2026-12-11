@@ -187,3 +187,60 @@ def test_predict_from_words_with_fake_model_and_chunking():
     assert result["entities"][0]["value"] == "$12.00"
     assert result["fields"]["TOTAL.TOTAL_PRICE"]["value"] == "$12.00"
     assert result["fields"]["TOTAL.TOTAL_PRICE"]["confidence"] > 0.98
+
+
+def test_health_and_predict_when_model_load_fails_without_mock(monkeypatch):
+    import base64
+    import io
+    import pytest
+    from fastapi import HTTPException
+    import app as ml_app
+
+    monkeypatch.setenv("ALLOW_MOCK_INFERENCE", "0")
+    monkeypatch.setenv("SKIP_MODEL_LOAD", "1")
+    failing_instance = DocumentExtractorModel()
+    monkeypatch.setattr(ml_app, "model_instance", failing_instance)
+
+    resp = ml_app.health_check()
+    assert resp.status_code == 503
+    body = json.loads(resp.body.decode("utf-8"))
+    assert body["status"] == "unhealthy"
+    assert body["model_loaded"] is False
+    assert body["mock_mode"] is False
+    assert body["model_id"] == "Medhansh123/docuparse-layoutlmv3-cord"
+    assert "device" in body
+
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 10)).save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    with pytest.raises(HTTPException) as exc_info:
+        ml_app.predict_document(ml_app.PredictRequest(image_base64=b64))
+    assert exc_info.value.status_code == 503
+
+
+def test_health_and_predict_with_allow_mock_inference(monkeypatch):
+    import base64
+    import io
+    import app as ml_app
+
+    monkeypatch.setenv("ALLOW_MOCK_INFERENCE", "1")
+    monkeypatch.setenv("SKIP_MODEL_LOAD", "1")
+    mock_instance = DocumentExtractorModel()
+    monkeypatch.setattr(ml_app, "model_instance", mock_instance)
+
+    health = ml_app.health_check()
+    assert health["status"] == "ok"
+    assert health["model_loaded"] is False
+    assert health["mock_mode"] is True
+    assert health["model_id"] == "Medhansh123/docuparse-layoutlmv3-cord"
+    assert "device" in health
+
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 10)).save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    res = ml_app.predict_document(ml_app.PredictRequest(image_base64=b64))
+    assert res["success"] is True
+    assert res["inference_mode"] == "mock"
+    assert "TOTAL.TOTAL_PRICE" in res["data"]["fields"]
