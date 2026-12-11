@@ -24,6 +24,7 @@ except ImportError:
 
 
 DEFAULT_MODEL_ID = "Medhansh123/docuparse-layoutlmv3-cord"
+LOCAL_WEIGHTS_DIR = os.environ.get("MODEL_WEIGHTS_DIR", "/app/model_weights")
 MODEL_SOURCE = "layoutlmv3_cord_easyocr"
 
 
@@ -241,7 +242,10 @@ class DocumentExtractorModel:
     def __init__(self, model_id: Optional[str] = None):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model_id = model_id or os.environ.get("MODEL_ID", DEFAULT_MODEL_ID)
+        self.model_revision = os.environ.get("MODEL_REVISION") or None
+        self.allow_mock = os.environ.get("ALLOW_MOCK_INFERENCE", "0") == "1"
         self.is_loaded = False
+        self.mock_mode = False
         self.load_error: Optional[str] = None
         self.processor = None
         self.model = None
@@ -249,32 +253,53 @@ class DocumentExtractorModel:
 
         if os.environ.get("SKIP_MODEL_LOAD") == "1":
             self.load_error = "Model loading skipped (SKIP_MODEL_LOAD=1)"
+            if self.allow_mock:
+                self.mock_mode = True
             return
 
         if not HAS_TRANSFORMERS:
             self.load_error = "transformers package is not installed"
             print(f"ERROR: {self.load_error}")
+            if self.allow_mock:
+                self.mock_mode = True
             return
 
         if not HAS_EASYOCR:
             self.load_error = "easyocr package is not installed"
             print(f"ERROR: {self.load_error}")
+            if self.allow_mock:
+                self.mock_mode = True
             return
 
         try:
-            print(f"Loading model '{self.model_id}' on {self.device}...")
-            self.processor = LayoutLMv3Processor.from_pretrained(self.model_id, apply_ocr=False)
-            self.model = LayoutLMv3ForTokenClassification.from_pretrained(self.model_id)
+            load_source = (
+                LOCAL_WEIGHTS_DIR
+                if os.path.exists(os.path.join(LOCAL_WEIGHTS_DIR, "config.json"))
+                else self.model_id
+            )
+            load_kwargs: Dict[str, Any] = {}
+            if load_source == self.model_id and self.model_revision:
+                load_kwargs["revision"] = self.model_revision
+
+            print(f"Loading model '{load_source}' on {self.device}...")
+            self.processor = LayoutLMv3Processor.from_pretrained(
+                load_source, apply_ocr=False, **load_kwargs
+            )
+            self.model = LayoutLMv3ForTokenClassification.from_pretrained(
+                load_source, **load_kwargs
+            )
             self.model.to(self.device)
             self.model.eval()
 
             print("Initializing EasyOCR...")
             self.reader = easyocr.Reader(["en"], gpu=torch.cuda.is_available())
             self.is_loaded = True
-            print(f"Model '{self.model_id}' loaded successfully.")
+            self.mock_mode = False
+            print(f"Model '{load_source}' loaded successfully.")
         except Exception as e:
             self.load_error = str(e)
             self.is_loaded = False
+            self.mock_mode = self.allow_mock
             print(f"ERROR: Failed to load model '{self.model_id}': {e}")
 
     def _preprocess_image(self, image: Image.Image, max_side: int = 1024) -> Image.Image:
@@ -443,15 +468,29 @@ class DocumentExtractorModel:
             "fields": fields,
         }
 
+    def _mock_predict(self) -> Dict[str, Any]:
+        entities = [
+            {"label": "TOTAL.TOTAL_PRICE", "value": "55.00", "confidence": 0.99},
+        ]
+        return {
+            "entities": entities,
+            "fields": aggregate_entities_to_fields(entities),
+            "inference_mode": "mock",
+        }
+
     def predict(self, image_path: str) -> Dict[str, Any]:
         if not self.is_loaded or self.model is None or self.processor is None or self.reader is None:
+            if self.mock_mode:
+                return self._mock_predict()
             raise RuntimeError(f"Model is not loaded: {self.load_error or 'unknown error'}")
 
         image = self._load_image(image_path)
         image = self._preprocess_image(image, max_side=1024)
 
         words, boxes = self._run_ocr(image)
-        return self.predict_from_words(image, words, boxes)
+        result = self.predict_from_words(image, words, boxes)
+        result["inference_mode"] = "model"
+        return result
 
 
 model_instance = DocumentExtractorModel()

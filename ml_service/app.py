@@ -20,25 +20,23 @@ class PredictRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
-    if not model_instance.is_loaded:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unhealthy",
-                "detail": model_instance.load_error or "Model not loaded",
-                "device": str(model_instance.device),
-            },
-        )
-    return {
-        "status": "ok",
+    ready = bool(model_instance.is_loaded or model_instance.mock_mode)
+    payload = {
+        "status": "ok" if ready else "unhealthy",
+        "model_loaded": bool(model_instance.is_loaded),
+        "mock_mode": bool(model_instance.mock_mode),
         "model_id": model_instance.model_id,
         "device": str(model_instance.device),
     }
+    if not ready:
+        payload["detail"] = model_instance.load_error or "Model not loaded"
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 @app.post("/predict")
 def predict_document(req: PredictRequest):
-    if not model_instance.is_loaded:
+    if not model_instance.is_loaded and not model_instance.mock_mode:
         raise HTTPException(
             status_code=503,
             detail=f"Model not loaded: {model_instance.load_error or 'unavailable'}",
@@ -58,7 +56,8 @@ def predict_document(req: PredictRequest):
                 tmp_path = tmp.name
 
             results = model_instance.predict(tmp_path)
-            return {"success": True, "data": results}
+            inference_mode = results.pop("inference_mode", "mock" if model_instance.mock_mode else "model")
+            return {"success": True, "inference_mode": inference_mode, "data": results}
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
@@ -81,7 +80,8 @@ def predict_document(req: PredictRequest):
 
         try:
             results = model_instance.predict(image_path)
-            return {"success": True, "data": results}
+            inference_mode = results.pop("inference_mode", "mock" if model_instance.mock_mode else "model")
+            return {"success": True, "inference_mode": inference_mode, "data": results}
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
