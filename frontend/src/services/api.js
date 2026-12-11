@@ -26,6 +26,8 @@ api.interceptors.response.use(
   }
 );
 
+export const UPLOAD_TIMEOUT_MS = 120_000;
+
 export const documentsApi = {
   list: () => api.get('/documents'),
   upload: (file) => {
@@ -33,6 +35,7 @@ export const documentsApi = {
     formData.append('document', file);
     return api.post('/documents/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: UPLOAD_TIMEOUT_MS,
     });
   },
   getResult: (id) => api.get(`/documents/${id}/result`),

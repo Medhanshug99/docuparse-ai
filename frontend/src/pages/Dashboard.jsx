@@ -65,8 +65,21 @@ const Dashboard = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['documents'] });
       queryClient.invalidateQueries({ queryKey: ['metrics'] });
-    }
+    },
+    onSettled: () => {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    },
   });
+
+  const getUploadErrorMessage = (error) => {
+    if (!error) return 'Upload failed. Please try again.';
+    if (error.code === 'ECONNABORTED' || error.message?.toLowerCase().includes('timeout')) {
+      return 'Analysis is taking longer than expected. Check the document list shortly; the job may still be running.';
+    }
+    return error.response?.data?.error?.message || 'Upload failed. Please try again.';
+  };
 
   const handleDrag = (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -124,13 +137,13 @@ const Dashboard = () => {
           <div className="absolute inset-0 bg-white/90 backdrop-blur-md rounded-3xl flex items-center justify-center z-10 transition-all">
             <div className="flex flex-col items-center gap-4 text-brand-600 font-bold text-lg bg-white px-10 py-8 rounded-2xl shadow-xl border border-brand-100 animate-fade-up">
               <Loader2 size={36} className="animate-spin text-brand-500" />
-              <p className="tracking-wide">Uploading & Analyzing...</p>
+              <p className="tracking-wide">Uploading document...</p>
             </div>
           </div>
         )}
         {uploadMutation.isError && (
-          <div className="absolute bottom-6 flex items-center gap-2 text-red-600 font-bold bg-red-50 px-5 py-3 rounded-xl border border-red-200 animate-fade-up shadow-sm">
-            <XCircle size={20} /> Upload failed. Please try again.
+          <div className="absolute bottom-6 flex items-center gap-2 text-red-600 font-bold bg-red-50 px-5 py-3 rounded-xl border border-red-200 animate-fade-up shadow-sm max-w-[90%] text-sm">
+            <XCircle size={20} className="shrink-0" /> {getUploadErrorMessage(uploadMutation.error)}
           </div>
         )}
       </div>
