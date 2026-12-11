@@ -21,7 +21,7 @@ ENV TORCH_HOME=/home/user/.cache/torch
 ENV EASYOCR_MODULE_PATH=/home/user/.EasyOCR
 
 # Install CPU-only PyTorch (no torchaudio) and pinned dependencies
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
 COPY --chown=user requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
